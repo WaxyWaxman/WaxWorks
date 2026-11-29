@@ -28,8 +28,11 @@ const text = (f: string) => {
 // The one test harness that names the key: E-01-U-M1's integration suite sets it
 // from the *local* stack (`supabase status`, A-126) so the server-only module can
 // be exercised. It never holds a value of its own — the `sb_secret_` and JWT
-// checks below still read it. E-01-U-M1 finding 1.
+// checks below still read it. The exception is that one line, not the file: any
+// other assignment or mention of the key in it still fails. E-01-U-M1 findings 1, 44.
 const localHarness = "apps/web/integration/e01.integration.test.ts";
+const harnessLine = "process.env.SUPABASE_SECRET_KEY = s.secretKey;";
+const scrubbed = (f: string) => (f === localHarness ? text(f).split(harnessLine).join("") : text(f));
 
 describe("A-91, A-100, A-109 — the service-role key is a server-runtime variable set in the platform and present in no file", () => {
   it(".env.example names SUPABASE_SECRET_KEY with no value (A-109)", () => {
@@ -38,7 +41,7 @@ describe("A-91, A-100, A-109 — the service-role key is a server-runtime variab
 
   it("no file assigns a value to a service-role variable", () => {
     const assigned = /SUPABASE_(SERVICE_ROLE|SECRET)[A-Z_]*[ \t]*[=:][ \t]*["']?[A-Za-z0-9._-]{8,}/;
-    expect(files().filter((f) => assigned.test(text(f)) && f !== localHarness)).toEqual([]);
+    expect(files().filter((f) => assigned.test(scrubbed(f)))).toEqual([]);
   });
 
   it("no file holds a Supabase secret key (A-109)", () => {
@@ -52,8 +55,8 @@ describe("A-91, A-100, A-109 — the service-role key is a server-runtime variab
   // add it here only with the A-n that admits it.
   it("A-91, A-117 — the service-role key is named in one server-only module and in no other source file", () => {
     const named = /SUPABASE_(SERVICE_ROLE|SECRET)[A-Z_]*/;
-    const allowed = [".env.example", "apps/web/lib/supabase/service.ts", "apps/web/structure.test.ts", localHarness];
-    expect(files().filter((f) => named.test(text(f)) && !allowed.includes(f))).toEqual([]);
+    const allowed = [".env.example", "apps/web/lib/supabase/service.ts", "apps/web/structure.test.ts"];
+    expect(files().filter((f) => named.test(scrubbed(f)) && !allowed.includes(f))).toEqual([]);
     expect(text("apps/web/lib/supabase/service.ts")).toMatch(/^import ["']server-only["'];?\s*$/m);
   });
 
