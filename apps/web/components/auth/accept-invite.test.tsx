@@ -32,7 +32,7 @@ describe("E-01 d35 — the link lands on a Wax Works page, the person creates a 
     const { auth } = page();
     expect(await screen.findByRole("heading", { name: "Create your passkey" })).toBeTruthy();
     expect(auth.calls[0]).toEqual({ method: "verifyLink", args: ["hash-1", "invite"] });
-    expect(document.querySelectorAll("input")).toHaveLength(0);
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
   });
 });
 
@@ -83,11 +83,39 @@ describe("E-01 d37 — the link's session can create a passkey and nothing else;
     expect(auth.methods()).not.toContain("signInWithPasskey");
   });
 
-  it("E-01 d37 — a server that does not confirm the passkey leaves the person unsigned", async () => {
-    const { auth, user } = page({ confirm: async () => ({ ok: false, reason: "no_passkey" }) });
+  it("E-01 d37 — a server that finds no passkey (no_passkey) offers to create it again, and only then re-registers", async () => {
+    const { auth, confirm, user } = page({ confirm: async () => ({ ok: false, reason: "no_passkey" }) });
     await user.click(await screen.findByRole("button", { name: "Create a passkey" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("The passkey could not be confirmed. Try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("No passkey was found for you. Create it again.");
+    expect(confirm).toHaveBeenCalledTimes(1);
     expect(auth.methods()).not.toContain("signInWithPasskey");
     expect(router.replace).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Create a passkey" }));
+    await waitFor(() => expect(auth.methods().filter((m) => m === "registerPasskey")).toHaveLength(2));
+  });
+});
+
+describe("A-117 — a write-back can fail after the passkey exists; the page retries the write-back once", () => {
+  it("A-117 — a write-back that fails once is retried automatically, without a second passkey, and the person is signed in", async () => {
+    const answers: EnrolmentResult[] = [{ ok: false, reason: "unreachable" }, { ok: true }];
+    const { auth, confirm, user } = page({ confirm: async () => answers.shift()! });
+    await user.click(await screen.findByRole("button", { name: "Create a passkey" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(auth.methods()).toEqual(["verifyLink", "registerPasskey", "signOut", "signInWithPasskey"]);
+  });
+
+  it("A-117 — a write-back that fails twice offers a confirm-only retry, which never runs registerPasskey again", async () => {
+    const answers: EnrolmentResult[] = [{ ok: false, reason: "link_refused" }, { ok: false, reason: "unreachable" }, { ok: true }];
+    const { auth, confirm, user } = page({ confirm: async () => answers.shift()! });
+    await user.click(await screen.findByRole("button", { name: "Create a passkey" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Your passkey is saved, but it could not be recorded. Try again.");
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Create a passkey" })).toBeNull();
+    expect(auth.methods()).not.toContain("signInWithPasskey");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    expect(confirm).toHaveBeenCalledTimes(3);
+    expect(auth.methods()).toEqual(["verifyLink", "registerPasskey", "signOut", "signInWithPasskey"]);
   });
 });

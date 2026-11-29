@@ -17,8 +17,9 @@ import { useDeps } from "@/lib/wax/deps";
 import type { LinkType } from "@/lib/auth/port";
 import type { EnrolmentResult } from "@/lib/enrolment/confirm";
 import { HOME } from "@/lib/routes";
+import { Button } from "@/components/ui/button";
 
-type Step = "verifying" | "create" | "unreachable" | "dead";
+type Step = "verifying" | "create" | "record" | "unreachable" | "dead";
 
 export function AcceptInvite({ tokenHash, type, confirm }: {
   tokenHash: string | null;
@@ -41,32 +42,53 @@ export function AcceptInvite({ tokenHash, type, confirm }: {
     });
   }, [auth, tokenHash, type]);
 
-  const create = async () => {
+  const run = async (work: () => Promise<void>) => {
     setBusy(true);
     setError(null);
     try {
-      const reg = await auth.registerPasskey();
-      if (!reg.ok) {
-        setError("The passkey was not created. Try again.");
-        return;
-      }
-      const confirmed = await confirm();
-      if (!confirmed.ok) {
-        setError("The passkey could not be confirmed. Try again.");
-        return;
-      }
-      // E-01 d37: the link's session ends here; the passkey opens the personal session.
-      await auth.signOut("local");
-      const signIn = await auth.signInWithPasskey();
-      if (!signIn.ok) {
-        setError("Your passkey is saved, but it did not sign you in. Sign in as yourself with it.");
-        return;
-      }
-      router.replace(HOME);
+      await work();
     } finally {
       setBusy(false);
     }
   };
+
+  // A-117: the write-back after the passkey exists. A failure other than "no
+  // passkey found" is retried once at once; a second failure offers a retry of
+  // the write-back alone — never a second passkey. Only no_passkey sends the
+  // person back to create one.
+  const record = async (attempts: number) => {
+    let confirmed = await confirm();
+    for (let i = 1; i < attempts && !confirmed.ok && confirmed.reason !== "no_passkey"; i++) confirmed = await confirm();
+    if (!confirmed.ok) {
+      if (confirmed.reason === "no_passkey") {
+        setStep("create");
+        setError("No passkey was found for you. Create it again.");
+      } else {
+        setStep("record");
+        setError("Your passkey is saved, but it could not be recorded. Try again.");
+      }
+      return;
+    }
+    // E-01 d37: the link's session ends here; the passkey opens the personal session.
+    await auth.signOut("local");
+    const signIn = await auth.signInWithPasskey();
+    if (!signIn.ok) {
+      setError("Your passkey is saved, but it did not sign you in. Sign in as yourself with it.");
+      return;
+    }
+    router.replace(HOME);
+  };
+
+  const create = () => run(async () => {
+    const reg = await auth.registerPasskey();
+    if (!reg.ok) {
+      setError("The passkey was not created. Try again.");
+      return;
+    }
+    await record(2);
+  });
+
+  const retryRecord = () => run(() => record(1));
 
   if (step === "dead") return <DeadLink />;
   if (step === "verifying") return <p className="p-4 text-sm text-muted-foreground">Checking your link…</p>;
@@ -78,9 +100,15 @@ export function AcceptInvite({ tokenHash, type, confirm }: {
         A passkey is how you sign in to Wax Works as yourself — on your phone, your computer, or saved in your browser.
         Your device will ask for your fingerprint, face or device PIN twice: once to create it, once to sign in with it.
       </p>
-      <button type="button" disabled={busy} className="rounded-md bg-primary px-3 py-2 text-primary-foreground" onClick={() => void create()}>
-        Create a passkey
-      </button>
+      {step === "record" ? (
+        <Button type="button" disabled={busy} onClick={() => void retryRecord()}>
+          Try again
+        </Button>
+      ) : (
+        <Button type="button" disabled={busy} onClick={() => void create()}>
+          Create a passkey
+        </Button>
+      )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </main>
   );
