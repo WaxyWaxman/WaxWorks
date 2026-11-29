@@ -119,6 +119,13 @@ describe("A-98 — the fake is chosen by an explicit client at the composition r
   });
 });
 
+describe("A-9 — styling is Tailwind and shadcn/ui (conventions §4): a button is components/ui/button.tsx", () => {
+  it("A-9 — no screen renders a raw <button>; components/ui is where the primitive lives", () => {
+    const raw = source.filter((p) => !rel(p).startsWith("components/ui/") && /<button[\s>]/.test(text.get(p) ?? "")).map(rel);
+    expect(raw).toEqual([]);
+  });
+});
+
 describe("A-2 — till screens are client components; back-office screens are server-rendered", () => {
   it.each([
     "components/identify/identification-prompt.tsx",

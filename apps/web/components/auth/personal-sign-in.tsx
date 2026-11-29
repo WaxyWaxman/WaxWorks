@@ -8,6 +8,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeps } from "@/lib/wax/deps";
+import { Button } from "@/components/ui/button";
 import { HOME, SIGN_IN } from "@/lib/routes";
 
 export function PersonalSignIn() {
@@ -38,9 +39,9 @@ export function PersonalSignIn() {
       <p className="text-sm text-muted-foreground">
         Nothing asks for your initials or a PIN and nothing lapses; you pick a Store and may switch.
       </p>
-      <button type="button" disabled={busy} className="rounded-md bg-primary px-3 py-2 text-primary-foreground" onClick={() => void signIn()}>
+      <Button type="button" disabled={busy} onClick={() => void signIn()}>
         Sign in with a passkey
-      </button>
+      </Button>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <p className="mt-6 text-sm"><Link className="underline" href={SIGN_IN}>Open a store session instead</Link></p>
     </main>

@@ -9,6 +9,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeps } from "@/lib/wax/deps";
+import { Button } from "@/components/ui/button";
 import { HOME, PERSONAL_SIGN_IN } from "@/lib/routes";
 
 export function StoreSignIn() {
@@ -49,7 +50,7 @@ export function StoreSignIn() {
           <input className="rounded-md border px-3 py-2" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <button type="submit" disabled={busy} className="rounded-md bg-primary px-3 py-2 text-primary-foreground">Sign in the store</button>
+        <Button type="submit" disabled={busy}>Sign in the store</Button>
       </form>
       <p className="mt-6 text-sm">
         A Manager or Owner? <Link className="underline" href={PERSONAL_SIGN_IN}>Sign in as yourself</Link>

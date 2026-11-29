@@ -107,10 +107,10 @@ export function PersonalShell({ claims, storeScoped, children }: { claims: Claim
         <span className="font-semibold">Wax Works</span>
         {store && <span aria-label="Store in session">{store.trading_name} · as yourself</span>}
         {store && ready.stores.length > 1 && (
-          <button type="button" className="underline" onClick={() => setSwitching((s) => !s)}>Switch Store</button>
+          <Button type="button" variant="link" onClick={() => setSwitching((s) => !s)}>Switch Store</Button>
         )}
         <span className="text-muted-foreground">{ready.me.display_name}</span>
-        <button type="button" className="ml-auto underline" onClick={() => void signOut()}>Sign out</button>
+        <Button type="button" variant="link" className="ml-auto" onClick={() => void signOut()}>Sign out</Button>
       </header>
       {pickerNeeded || switching ? (
         <StorePicker holderId={userId} stores={ready.stores} current={store?.store_id ?? null} onPicked={() => setSwitching(false)} />

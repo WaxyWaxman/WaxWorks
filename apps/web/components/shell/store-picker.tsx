@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { ContractError, session_select_store } from "@waxworks/contracts";
 import { useDeps } from "@/lib/wax/deps";
+import { Button } from "@/components/ui/button";
 
 export interface PickableStore {
   store_id: string;
@@ -52,11 +53,10 @@ export function StorePicker({ holderId, stores, current, onPicked }: {
       {stores.length === 0 && <p className="mt-3 text-sm">You are not assigned to any active Store. An Owner assigns people to Stores.</p>}
       <div className="mt-3 flex flex-col gap-2">
         {stores.map((s) => (
-          <button key={s.store_id} type="button" disabled={busy} aria-current={s.store_id === current ? "true" : undefined}
-            className={"rounded-md border px-3 py-2 text-left " + (s.store_id === current ? "bg-primary text-primary-foreground" : "")}
+          <Button key={s.store_id} variant={s.store_id === current ? "default" : "outline"} className="justify-start" type="button" disabled={busy} aria-current={s.store_id === current ? "true" : undefined}
             onClick={() => void pick(s.store_id)}>
             {s.trading_name}
-          </button>
+          </Button>
         ))}
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}

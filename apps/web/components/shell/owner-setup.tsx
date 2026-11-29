@@ -72,7 +72,7 @@ export function OwnerSetup({ userId, needsInitials, needsPin, onDone, onSignOut 
             <span>Your initials</span>
             <input className="rounded-md border px-3 py-2 uppercase" value={initials} autoComplete="off" onChange={(e) => setInitials(e.target.value)} />
           </label>
-          <button type="submit" className="rounded-md bg-primary px-3 py-2 text-primary-foreground">Save initials</button>
+          <Button type="submit">Save initials</Button>
         </form>
       ))}
       {needsPin && (pinDone ? <p className="text-sm">PIN set.</p> : (
@@ -82,7 +82,7 @@ export function OwnerSetup({ userId, needsInitials, needsPin, onDone, onSignOut 
             <input className="rounded-md border px-3 py-2 tracking-widest" type="password" inputMode="numeric" maxLength={4} autoComplete="off"
               value={pin} onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ""))} />
           </label>
-          <button type="submit" className="rounded-md bg-primary px-3 py-2 text-primary-foreground">Save PIN</button>
+          <Button type="submit">Save PIN</Button>
         </form>
       ))}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

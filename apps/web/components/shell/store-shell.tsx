@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRouter } from "next/navigation";
 import { ContractError } from "@waxworks/contracts";
 import { useDeps } from "@/lib/wax/deps";
+import { Button } from "@/components/ui/button";
 import type { Claims } from "@/lib/auth/claims";
 import type { Actor } from "@/lib/session/actor";
 import { reresolve } from "@/lib/session/reresolve";
@@ -133,9 +134,9 @@ function StaffLayer({ storeId, terminal, children }: { storeId: string; terminal
         <span>{terminal.name}</span>
         <span aria-label="Staff session" className="font-medium">{snap.actor ? snap.actor.display_name : "No one signed in"}</span>
         {snap.actor
-          ? <button type="button" className="underline" onClick={() => session.end("signed_out")}>End my session</button>
-          : <button type="button" className="underline" onClick={() => void identify({ reason: "Start your session", opensSession: true })}>Start my session</button>}
-        <button type="button" className="ml-auto underline" onClick={() => void signOut()}>Sign out of this store account</button>
+          ? <Button type="button" variant="link" onClick={() => session.end("signed_out")}>End my session</Button>
+          : <Button type="button" variant="link" onClick={() => void identify({ reason: "Start your session", opensSession: true })}>Start my session</Button>}
+        <Button type="button" variant="link" className="ml-auto" onClick={() => void signOut()}>Sign out of this store account</Button>
       </header>
       {snap.endedReason === "dropped" && snap.ended && (
         <p role="status" className="bg-muted px-4 py-2 text-sm">
@@ -191,7 +192,7 @@ function TerminalSetup({ storeId, onNamed }: { storeId: string; onNamed(t: Termi
           <input className="rounded-md border px-3 py-2 uppercase" value={initials} autoComplete="off" onChange={(e) => setInitials(e.target.value)} />
         </label>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <button type="submit" disabled={busy} className="rounded-md bg-primary px-3 py-2 text-primary-foreground">Name this terminal</button>
+        <Button type="submit" disabled={busy}>Name this terminal</Button>
       </form>
     </main>
   );

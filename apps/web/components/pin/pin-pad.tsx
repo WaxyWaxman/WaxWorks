@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ContractError, manager_authorize_pin } from "@waxworks/contracts";
 import { useDeps } from "@/lib/wax/deps";
+import { Button } from "@/components/ui/button";
 import type { Actor } from "@/lib/session/actor";
 
 export interface PinPadProps {
@@ -117,10 +118,10 @@ export function PinPad({ terminalId, staff, onAuthorized, area }: PinPadProps) {
       {message && <p role="alert" className="mb-2 text-sm text-destructive">{message}</p>}
       <div className="grid grid-cols-3 gap-2">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
-          <button key={d} type="button" className="rounded-md border py-3 text-lg" disabled={busy} onClick={() => press(d)}>{d}</button>
+          <Button key={d} type="button" variant="outline" className="h-12 text-lg" disabled={busy} onClick={() => press(d)}>{d}</Button>
         ))}
-        <button type="button" className="rounded-md border py-3 text-sm" onClick={() => show("")}>Clear</button>
-        <button type="button" className="rounded-md border py-3 text-lg" disabled={busy} onClick={() => press("0")}>0</button>
+        <Button type="button" variant="outline" className="h-12" onClick={() => show("")}>Clear</Button>
+        <Button type="button" variant="outline" className="h-12 text-lg" disabled={busy} onClick={() => press("0")}>0</Button>
       </div>
     </section>
   );
