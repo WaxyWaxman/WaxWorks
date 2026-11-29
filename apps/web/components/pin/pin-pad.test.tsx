@@ -4,16 +4,17 @@ import userEvent from "@testing-library/user-event";
 import { makeDeps, renderWith } from "@/test-support/deps";
 import { makeWorld, recording, type World } from "@/test-support/world";
 import type { Actor } from "@/lib/session/actor";
+import type { ReactNode } from "react";
 import { PinPad } from "./pin-pad";
 
 const NOW = new Date("2026-11-29T15:00:00.000Z");
 
-async function setup(options: { staff?: (w: World) => Actor | null } = {}) {
+async function setup(options: { staff?: (w: World) => Actor | null; beside?: ReactNode } = {}) {
   const w = await makeWorld({ now: () => NOW });
   const rec = recording(w.storeClient);
   const onAuthorized = vi.fn();
   const staff = options.staff?.(w) ?? null;
-  renderWith(makeDeps({ wax: rec.client }), <PinPad terminalId={w.terminalA} staff={staff} onAuthorized={onAuthorized} />);
+  renderWith(makeDeps({ wax: rec.client }), <><PinPad terminalId={w.terminalA} staff={staff} onAuthorized={onAuthorized} />{options.beside}</>);
   return { w, rec, onAuthorized, user: userEvent.setup() };
 }
 
@@ -26,7 +27,8 @@ describe("E-01 d26 — on a store session, a manager-only action is authorized b
     await setup();
     expect(screen.queryByLabelText(/initials/i)).toBeNull();
     expect(screen.queryByLabelText(/password/i)).toBeNull();
-    expect(document.querySelectorAll("input")).toHaveLength(0);
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
     for (const d of "0123456789") expect(screen.getByRole("button", { name: d })).toBeTruthy();
   });
 
@@ -108,5 +110,31 @@ describe("E-01 d29 — the optional barrier password is retired", () => {
     await setup();
     expect(screen.queryByLabelText(/password/i)).toBeNull();
     expect(screen.queryByText(/password/i)).toBeNull();
+  });
+});
+
+describe("E-01 d31 — every refused PIN spends one of the Store's five: the pad takes only digits meant for it", () => {
+  it("E-01 d31 — digits typed into another field, such as the identification prompt's initials, never reach the pad", async () => {
+    const { user, rec } = await setup({ beside: <div role="dialog" aria-label="Enter your initials"><input aria-label="Initials" /></div> });
+    await user.type(screen.getByLabelText("Initials"), "JD2345");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByLabelText("PIN, 0 of 4 digits")).toBeTruthy();
+    expect(rec.calls).toHaveLength(0);
+  });
+
+  it("E-01 d31 — Backspace in another field leaves the pad's digits alone", async () => {
+    const { user } = await setup({ beside: <input aria-label="Note" /> });
+    await press(user, "12");
+    await user.type(screen.getByLabelText("Note"), "ab{Backspace}{Backspace}");
+    expect(screen.getByLabelText("PIN, 2 of 4 digits")).toBeTruthy();
+  });
+
+  it("E-01 d31 — with another dialog open over the pad, its keys are that dialog's", async () => {
+    const { user, rec } = await setup({ beside: <div role="dialog" aria-label="Other"><button type="button">Focus me</button></div> });
+    await user.click(screen.getByRole("button", { name: "Focus me" }));
+    await user.keyboard("1234");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByLabelText("PIN, 0 of 4 digits")).toBeTruthy();
+    expect(rec.calls).toHaveLength(0);
   });
 });

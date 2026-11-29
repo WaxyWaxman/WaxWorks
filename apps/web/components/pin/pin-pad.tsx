@@ -83,8 +83,21 @@ export function PinPad({ terminalId, staff, onAuthorized, area }: PinPadProps) {
     if (next.length === 4) void submit(next);
   }, [submit, show]);
 
+  // E-01 d31: every refused PIN spends one of the Store's five, so the pad takes
+  // a key only when it is meant for the pad — never one typed into a field, nor
+  // one pressed inside a dialog the pad is not part of (the identification
+  // prompt, whose initials may hold digits: M-04 d13).
+  const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    const forThePad = (e: KeyboardEvent): boolean => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (t?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return false;
+      const pad = sectionRef.current;
+      const dialogs = [...document.querySelectorAll("[role='dialog'], [role='alertdialog'], dialog[open]")];
+      return dialogs.every((d) => pad !== null && d.contains(pad));
+    };
     const onKey = (e: KeyboardEvent) => {
+      if (!forThePad(e)) return;
       if (/^[0-9]$/.test(e.key)) press(e.key);
       else if (e.key === "Backspace" && !busyRef.current) show(digitsRef.current.slice(0, -1));
     };
@@ -93,7 +106,7 @@ export function PinPad({ terminalId, staff, onAuthorized, area }: PinPadProps) {
   }, [press, show]);
 
   return (
-    <section aria-label="Manager PIN" className="mx-auto w-72 rounded-lg border p-4">
+    <section ref={sectionRef} aria-label="Manager PIN" className="mx-auto w-72 rounded-lg border p-4">
       <h2 className="text-base font-medium">Manager PIN</h2>
       {area && <p className="text-sm text-muted-foreground">{area} is manager-only.</p>}
       <div aria-label={`PIN, ${digits.length} of 4 digits`} role="status" className="my-3 flex justify-center gap-2">
