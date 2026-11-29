@@ -1,4 +1,4 @@
-// M1 seed (D) — the seed file read as text (docs/build/orders/M1-seed.md rows 1, 5, 12).
+// M1 seed (D) — the seed file read as text (docs/build/orders/M1-seed.md rows 1, 5, 11, 12, 15, 17).
 // What the seed leaves in the database is supabase/tests/0060_seed.test.sql's.
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -120,11 +120,144 @@ describe("A-101 — the seed runs as a session the functions accept, setting the
     expect(pepper).toBeLessThan(firstPin);
   });
 
-  it("A-101 — the refusal comes first: before the pepper, the fabricated row and any call", () => {
-    const refusal = code.search(/if\s+exists\s*\(\s*select\s+1\s+from\s+public\.organizations\s*\)/i);
-    expect(refusal).toBeGreaterThan(-1);
-    const firstWrite = Math.min(code.search(/vault\.create_secret/), code.search(/insert\s+into/i), ...calls.map((c) => c.at));
-    expect(refusal).toBeLessThan(firstWrite);
+  it("A-101, A-165 — the refusal comes first: before the pepper, the fabricated row and any call", () => {
+    const refusal = refusalBlock(code);
+    expect(refusal).not.toBeNull();
+    expect(refusal?.condition).toMatch(/public\.organizations/);
+    expect(refusal?.at ?? Infinity).toBeLessThan(firstWrite(code));
+  });
+
+  it("A-101, A-165 — the refusal shares one statement with every write, so no client can run past it", () => {
+    const blocks = [...code.matchAll(/\bdo\s+\$\$([\s\S]*?)\$\$\s*;/g)];
+    expect(blocks).toHaveLength(1);
+    const block = blocks[0]!;
+    const body = block[1] ?? "";
+    expect(code.slice(0, block.index).trim(), "nothing before the do block").toBe("");
+    expect(code.slice(block.index + block[0].length).trim(), "only the claims clear after it").toMatch(
+      /^select\s+set_config\(\s*'request\.jwt\.claims'\s*,\s*''\s*,\s*false\s*\)\s*;$/i,
+    );
+    expect(body).toMatch(/raise\s+exception\s+'seed_refused:/i);
+    expect(body).toMatch(/vault\.create_secret/);
+    expect(body).toMatch(/insert\s+into\s+public\.system_administrators/i);
+    expect([...body.matchAll(/\bapp\.[a-z_]+\s*\(/g)]).toHaveLength(calls.length);
+  });
+});
+
+/** The text between the parentheses of the call whose `(` is at `open`. */
+function parenArgs(text: string, open: number): string {
+  let depth = 0;
+  let inStr = false;
+  for (let i = open; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "'") inStr = !inStr;
+    if (inStr) continue;
+    if (ch === "(") depth++;
+    if (ch === ")" && --depth === 0) return text.slice(open + 1, i);
+  }
+  throw new Error(`unbalanced parentheses from ${open}`);
+}
+
+/**
+ * The refusal's `if <condition> then <body> end if;`, and where it starts — anchored on
+ * its `seed_refused` raise: the last `if` before that raise, so an `if` added above it
+ * does not take its place.
+ */
+function refusalBlock(src: string): { at: number; condition: string; body: string } | null {
+  const raiseAt = src.search(/raise\s+exception\s+'seed_refused:/i);
+  if (raiseAt < 0) return null;
+  const at = [...src.slice(0, raiseAt).matchAll(/\bif\b/gi)].at(-1)?.index;
+  if (at === undefined) return null;
+  const m = /^if\b([\s\S]*?)\bthen\b([\s\S]*?)\bend\s+if\s*;/i.exec(src.slice(at));
+  return m ? { at, condition: m[1] ?? "", body: m[2] ?? "" } : null;
+}
+
+/** Where the first write in `src` starts: the pepper, the insert, or an `app.` call. */
+function firstWrite(src: string): number {
+  const at = [src.search(/vault\.create_secret/), src.search(/insert\s+into/i), ...[...src.matchAll(/\bapp\.[a-z_]+\s*\(/g)].map((m) => m.index)];
+  return Math.min(...at.filter((i) => i >= 0));
+}
+
+/** A `jsonb_build_object(k, v, …)` argument list as key → string literal, or `<expr>` for anything else. */
+function buildObjectPairs(args: string): Record<string, string> {
+  const parts: string[] = [];
+  let depth = 0;
+  let inStr = false;
+  let cur = "";
+  for (const ch of args) {
+    if (ch === "'") inStr = !inStr;
+    if (!inStr) {
+      if (ch === "(") depth++;
+      if (ch === ")") depth--;
+      if (ch === "," && depth === 0) {
+        parts.push(cur.trim());
+        cur = "";
+        continue;
+      }
+    }
+    cur += ch;
+  }
+  parts.push(cur.trim());
+  const out: Record<string, string> = {};
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const key = (parts[i] ?? "").replace(/^'|'$/g, "");
+    const val = parts[i + 1] ?? "";
+    out[key] = /^'[^']*'$/.test(val) ? val.slice(1, -1) : "<expr>";
+  }
+  return out;
+}
+
+describe("A-165 — the seed refuses, before writing anything, a database that already holds an Organization, a System Administrator or a pin_pepper secret; the pepper is created unconditionally", () => {
+  const refusal = refusalBlock(code);
+  const condition = refusal?.condition ?? "";
+
+  it("the refusal is found by its seed_refused raise, not by being the first if in the file", () => {
+    const decoy = code.replace(/\bbegin\b/, "begin\n  if true then null; end if;");
+    expect(decoy).not.toBe(code);
+    expect(refusalBlock(decoy)?.condition).toMatch(/public\.organizations/);
+  });
+
+  it("the refusal is one condition reading organizations, system_administrators and the pin_pepper secret, and raises", () => {
+    expect(condition).toMatch(/exists\s*\(\s*select\s+1\s+from\s+public\.organizations\s*\)/i);
+    expect(condition).toMatch(/exists\s*\(\s*select\s+1\s+from\s+public\.system_administrators\s*\)/i);
+    expect(condition).toMatch(/exists\s*\(\s*select\s+1\s+from\s+vault\.secrets\s+where\s+name\s*=\s*'pin_pepper'\s*\)/i);
+    expect(refusal?.body ?? "").toMatch(/raise\s+exception\s+'seed_refused:/i);
+  });
+
+  it("create_secret carries no where not exists — the pepper is created unconditionally", () => {
+    const stmt = /vault\.create_secret[\s\S]*?;/.exec(code)?.[0] ?? "";
+    expect(stmt).not.toBe("");
+    expect(stmt).not.toMatch(/where\s+not\s+exists/i);
+  });
+
+  it("the header's rule 4 says A-165", () => {
+    const rule4 = /^--\s+4\.\s+Refusal\b[\s\S]*?(?=^--\s*$)/m.exec(raw)?.[0] ?? "";
+    expect(rule4).not.toBe("");
+    expect(rule4).toMatch(/A-165/);
+  });
+});
+
+describe("A-101, A-87 — the claims the seed sets are the hook's, and where they differ the file says why", () => {
+  it("a comment naming the missing `sub` precedes every personal-session claims block (the seeded Owner has no Auth user)", () => {
+    const personal = [...raw.matchAll(/^[ \t]*perform\s+set_config\(\s*'request\.jwt\.claims'\s*,([\s\S]*?);/gm)].filter((m) =>
+      /'principal'\s*,\s*'person'/.test(m[1] ?? ""),
+    );
+    expect(personal.length).toBeGreaterThan(0);
+    for (const m of personal) expect(commentAbove(m.index), raw.slice(m.index, m.index + 80)).toMatch(/`sub`/);
+  });
+
+  it("block 1's sysadmin claims are the literal 0060_seed.test.sql feeds the hook against (same keys, same literal values)", () => {
+    const block1 = [...code.matchAll(/set_config\(\s*'request\.jwt\.claims'\s*,/g)]
+      .map((m) => code.indexOf("jsonb_build_object(", m.index))
+      .map((open) => buildObjectPairs(parenArgs(code, open + "jsonb_build_object".length)))
+      .find((p) => p.principal === "sysadmin");
+    const pgtap = readFileSync(join(root, "supabase/tests/0060_seed.test.sql"), "utf8");
+    const def = pgtap.search(/create function pg_temp\.seed_block1_claims\(\)/);
+    expect(def).toBeGreaterThan(-1);
+    const open = pgtap.indexOf("jsonb_build_object(", def);
+    const expected = buildObjectPairs(parenArgs(pgtap, open + "jsonb_build_object".length));
+    expect(block1).toBeDefined();
+    expect(block1).toEqual(expected);
+    for (const k of ["org_id", "store_id", "user_id"]) expect(Object.keys(block1 ?? {})).not.toContain(k);
   });
 });
 
