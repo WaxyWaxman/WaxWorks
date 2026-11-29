@@ -90,7 +90,7 @@ export function PinPad({ terminalId, staff, onAuthorized, area }: PinPadProps) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [press]);
+  }, [press, show]);
 
   return (
     <section aria-label="Manager PIN" className="mx-auto w-72 rounded-lg border p-4">

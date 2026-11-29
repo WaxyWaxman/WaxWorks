@@ -45,7 +45,9 @@ export async function registerTerminal(
 /** The browser's localStorage, per profile — so a second browser is a second terminal (E-01 d2). */
 export function browserStorage(): TerminalStorage {
   return {
-    get: (k) => window.localStorage.getItem(k),
-    set: (k, v) => window.localStorage.setItem(k, v),
+    get: (k) => (typeof window === "undefined" ? null : window.localStorage.getItem(k)),
+    set: (k, v) => {
+      if (typeof window !== "undefined") window.localStorage.setItem(k, v);
+    },
   };
 }
