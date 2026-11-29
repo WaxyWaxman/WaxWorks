@@ -167,6 +167,7 @@ The shape decision 18 was built to protect held: actions are still attributed to
 
 ## Open questions
 
+- **Does `store_create` moving an Owner's pick write a `users.log` entry?** Raised 2026-11-28 by the architect's review of [O-01-D-M1](../build/orders/O-01-D-M1.md) (finding 6). Decisions 36 and 43 move the pick to the new Store; `session_select_store` logs the same column change as `store_selected` with before and after, and `store_create` changes it silently, as the fake does. An investigator reading an Owner's `users.log` for which Store a personal session's writes landed on sees a gap at each Store creation. _Recommended, not yet ratified:_ log it, `store_selected` with before and after, in a correcting migration. Owner: **E-01**.
 - ~~**PIN attempt throttling**~~ ([architecture](../architecture.md) §11 assigned it here; this list had not carried it). — **Resolved** by decisions 31 and 32: a per-Store cool-down, a record of each refusal, and the pad's own check under the same limit.
 - ~~**Credentials** — **deferred to a later version**, not open (decision 18).~~ — **Resolved** by decisions 24–30: store account, PIN, personal session with a second factor; decision 30 discharges decision 18's checklist.
 - ~~**Multi-store membership** — **deferred to a later version**, not open.~~ — **Resolved** by decision 25 and [M-04](M-04-manage-users.md) d27: a User is assigned to one or more Stores of their Organization; initials are unique per Store among the assigned.
