@@ -28,13 +28,18 @@ describe("A-101 — a migration is <UTC timestamp>_<verb>_<object>.sql, ordered 
     expect(head).toMatch(/definer function/i);
     expect(head).toMatch(/bootstrap/i);
     expect(head).toMatch(/A-91/);
-    expect(head).toMatch(/auth\.org_id\(\)/);
+    // A-124 moved the claim readers to authz (the M1 seed order, row 13: was auth.org_id()).
+    expect(head).toMatch(/authz\.org_id\(\)/);
+    expect(head).toMatch(/A-145/);
     expect(head).toMatch(/already exists/i);
     expect(head).toMatch(/never.*production/i);
   });
 
-  it("the seed inserts into no table at M0 — nothing exists to seed", () => {
+  // M0 asserted no insert at all, when nothing existed to seed. Since A-110 and A-145
+  // (the M1 seed order, row 13) the one insert is the fabricated System Administrator;
+  // every other row goes through a definer function (tests/seed.test.ts, row 1).
+  it("the seed inserts into no table but the fabricated system_administrators row (A-110)", () => {
     const seed = readFileSync(join(root, "supabase/seed.sql"), "utf8").replace(/--.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(seed).not.toMatch(/\binsert\s+into\b/i);
+    expect([...seed.matchAll(/\binsert\s+into\s+([a-z_."]+)/gi)].map((m) => m[1])).toEqual(["public.system_administrators"]);
   });
 });
