@@ -64,7 +64,7 @@ describe("E-01 d32 — the PIN pad checks a PIN by itself when a Manager or Owne
   });
 });
 
-describe("E-01 Requirements — a store session always asks for a PIN at the manager-only line; a personal session never asks for a PIN or for initials (d26, d27)", () => {
+describe("E-01 d26 — a store session always asks for a PIN at the manager-only line; a personal session never asks for a PIN or for initials (E-01 Requirements, d27)", () => {
   it("E-01 d27 — on a personal session the line renders the area at once, with no pad", async () => {
     const w = await makeWorld();
     const rec = recording(w.ownerClient);

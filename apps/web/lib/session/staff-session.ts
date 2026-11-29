@@ -56,7 +56,7 @@ export class StaffSession {
     this.arm();
   }
 
-  /** Any keystroke or touch on the terminal (E-01 d4: it measures inactivity). */
+  /** Any keystroke or touch on the terminal (M-06 d45: it measures inactivity). */
   activity(): void {
     if (this.snap.actor) this.arm();
   }

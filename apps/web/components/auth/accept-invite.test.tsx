@@ -36,7 +36,7 @@ describe("E-01 d35 — the link lands on a Wax Works page, the person creates a 
   });
 });
 
-describe("E-01 step 11 — a link that has expired or been used opens a page that says so and tells them to ask for it again", () => {
+describe("E-01 d35 — a link that has expired or been used opens a page that says so and tells them to ask for it again", () => {
   it("E-01 d35 — an expired or used token renders the dead-link page and calls nothing", async () => {
     const { auth, confirm, rpc } = page({ verify: "refused" });
     expect(await screen.findByRole("heading", { name: "This link has expired or been used" })).toBeTruthy();

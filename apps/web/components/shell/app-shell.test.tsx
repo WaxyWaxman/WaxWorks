@@ -39,7 +39,7 @@ beforeEach(() => {
   router.replace.mockClear();
 });
 
-describe("E-01 Requirements — a personal session never asks for a PIN or for initials (d26, d27)", () => {
+describe("E-01 d27 — a personal session never asks for a PIN or for initials (E-01 Requirements, d26)", () => {
   it("E-01 d27 — on a personal session neither the prompt nor the pad renders at any line", async () => {
     const w = await makeWorld();
     const auth = createFakeAuth({ ...w.ownerClaims, store_id: w.storeA });

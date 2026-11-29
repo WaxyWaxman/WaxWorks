@@ -132,7 +132,7 @@ describe("E-01 d35 — a link lands on the accept page and its token_hash is ver
   });
 });
 
-describe("E-01 step 11 — a used link opens the dead-link page (E-01-T17)", () => {
+describe("E-01 d35 — a used link opens the dead-link page (E-01 step 11, E-01-T17)", () => {
   it("E-01 d35 — the same token verified twice is refused the second time, which the page reads as dead", async () => {
     const hash = await linkHash(org.people.manager!.email);
     const first = browser();

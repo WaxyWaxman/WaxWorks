@@ -14,6 +14,12 @@ const storeClaims = claims({ principal: "store", org_id: "o", store_id: "s", sub
 
 beforeEach(() => router.replace.mockClear());
 
+/** Every field a person could be asked to fill, by role and label rather than by element (a password input has no role). */
+const fields = () => [
+  ...screen.queryAllByRole("textbox"), ...screen.queryAllByRole("spinbutton"), ...screen.queryAllByRole("combobox"),
+  ...screen.queryAllByRole("checkbox"), ...screen.queryAllByLabelText(/password/i),
+];
+
 function storePage(auth = createFakeAuth()) {
   renderWith(makeDeps({ wax: createFakeClient(), auth }), <StoreSignIn />);
   return { auth, user: userEvent.setup() };
@@ -55,7 +61,7 @@ describe("E-01 d24 — a terminal opens a store session by signing in with the S
   it("E-01 d24 — the password field is a password field and nothing else is asked", () => {
     storePage();
     expect((screen.getByLabelText("Password") as HTMLInputElement).type).toBe("password");
-    expect(document.querySelectorAll("input")).toHaveLength(2);
+    expect(fields()).toEqual([screen.getByLabelText("Store account email"), screen.getByLabelText("Password")]);
   });
 });
 
@@ -68,7 +74,7 @@ describe("E-01 d34 — the store account has no second factor", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
     expect(screen.queryByLabelText(/code|factor|one-time/i)).toBeNull();
     expect(screen.queryByText(/code|second factor|verify/i)).toBeNull();
-    expect(document.querySelectorAll("input")).toHaveLength(2);
+    expect(fields()).toEqual([screen.getByLabelText("Store account email"), screen.getByLabelText("Password")]);
   });
 });
 
@@ -89,7 +95,7 @@ describe("E-01 d33 — a Manager or Owner signs in to a personal session with a 
     const auth = createFakeAuth();
     auth.next.signInWithPasskey = claims({ principal: "person", org_id: "o", user_id: "u" });
     renderWith(makeDeps({ wax: createFakeClient(), auth }), <PersonalSignIn />);
-    expect(document.querySelectorAll("input")).toHaveLength(0);
+    expect(fields()).toHaveLength(0);
     expect(screen.queryByLabelText(/password|phone|code|email/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /sms|text me|email me|code|password/i })).toBeNull();
     await userEvent.setup().click(screen.getByRole("button", { name: "Sign in with a passkey" }));

@@ -26,8 +26,8 @@ describe("E-01 d1 — terminals are shared; sessions are per-User, opened on a t
   });
 });
 
-describe("E-01 d4 — the session lapse is a store setting defaulting to 5 minutes, measuring inactivity (M-06 d45, A-50, A-88)", () => {
-  it("E-01 d4 — default 300 s when the Store's setting is unset", () => {
+describe("M-06 d45 — the session lapse is a store setting defaulting to 5 minutes, measuring inactivity (A-50, A-88)", () => {
+  it("M-06 d45 — default 300 s when the Store's setting is unset", () => {
     const s = new StaffSession({ lapseSeconds: null });
     expect(DEFAULT_LAPSE_SECONDS).toBe(300);
     expect(s.lapseSeconds).toBe(300);
@@ -39,14 +39,14 @@ describe("E-01 d4 — the session lapse is a store setting defaulting to 5 minut
     expect(s.endedReason).toBe("lapsed");
   });
 
-  it("E-01 d4 — idle past the Store's setting ends the staff session", () => {
+  it("M-06 d45 — idle past the Store's setting ends the staff session", () => {
     const s = new StaffSession({ lapseSeconds: 60 });
     s.open(jo);
     vi.advanceTimersByTime(60_000);
     expect(s.actor).toBeNull();
   });
 
-  it("E-01 d4 — activity resets the timer: an hour of continuous work never lapses", () => {
+  it("M-06 d45 — activity resets the timer: an hour of continuous work never lapses", () => {
     const s = new StaffSession({ lapseSeconds: 60 });
     s.open(jo);
     for (let i = 0; i < 60; i++) {
@@ -58,7 +58,7 @@ describe("E-01 d4 — the session lapse is a store setting defaulting to 5 minut
     expect(s.actor).toBeNull();
   });
 
-  it("E-01 d4 — a changed setting is applied from the next activity", () => {
+  it("M-06 d45 — a changed setting is applied from the next activity", () => {
     const s = new StaffSession({ lapseSeconds: 60 });
     s.open(jo);
     s.setLapseSeconds(120);
@@ -109,8 +109,8 @@ describe("E-01 d10 — an Open Sale suppresses the lapse on its terminal", () =>
   });
 });
 
-describe("E-01 Requirements — a lapsed session must never silently reattribute actions to the previous Employee", () => {
-  it("E-01 d4 — after expiry the session holds no actor and tells its subscribers", () => {
+describe("E-01 d5 — a lapsed session must never silently reattribute actions to the previous Employee (E-01 Requirements)", () => {
+  it("E-01 d5 — after expiry the session holds no actor and tells its subscribers", () => {
     const s = new StaffSession({ lapseSeconds: 60 });
     const seen: (string | null)[] = [];
     s.subscribe(() => seen.push(s.actor?.user_id ?? null));

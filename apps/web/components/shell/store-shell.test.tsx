@@ -57,8 +57,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("E-01 d4 — the shell's lapse reads the Store's setting, defaults to 5 minutes, and resets on activity (M-06 d45, A-50, A-88)", () => {
-  it("E-01 d4 — idle past the Store's setting ends the staff session", async () => {
+describe("M-06 d45 — the shell's lapse reads the Store's setting, defaults to 5 minutes, and resets on activity (A-50, A-88)", () => {
+  it("M-06 d45 — idle past the Store's setting ends the staff session", async () => {
     const { user, reader } = await setup({ lapseSeconds: 60 });
     expect(reader.lapseReads).toBeGreaterThan(0);
     await openSession(user, "JD", "Jo Doe");
@@ -66,7 +66,7 @@ describe("E-01 d4 — the shell's lapse reads the Store's setting, defaults to 5
     expect(screen.getByLabelText("Staff session").textContent).toBe("No one signed in");
   });
 
-  it("E-01 d4 — activity on the terminal resets it", async () => {
+  it("M-06 d45 — activity on the terminal resets it", async () => {
     const { user } = await setup({ lapseSeconds: 60 });
     await openSession(user, "JD", "Jo Doe");
     for (let i = 0; i < 3; i++) {
@@ -76,7 +76,7 @@ describe("E-01 d4 — the shell's lapse reads the Store's setting, defaults to 5
     expect(screen.getByLabelText("Staff session").textContent).toBe("Jo Doe");
   });
 
-  it("E-01 d4 — with no setting readable the default is 300 s", async () => {
+  it("M-06 d45 — with no setting readable the default is 300 s", async () => {
     const { user } = await setup({ lapseSeconds: null });
     await openSession(user, "JD", "Jo Doe");
     await act(async () => { vi.advanceTimersByTime(299_000); });
@@ -96,8 +96,8 @@ describe("E-01 d10 — an Open Sale suppresses the lapse on its terminal", () =>
   });
 });
 
-describe("E-01 Requirements — a lapsed session must never silently reattribute actions to the previous Employee", () => {
-  it("E-01 d4 — after expiry the shell holds no actor and the next attributable act prompts", async () => {
+describe("E-01 d5 — a lapsed session must never silently reattribute actions to the previous Employee (E-01 Requirements)", () => {
+  it("E-01 d5 — after expiry the shell holds no actor and the next attributable act prompts", async () => {
     const { user } = await setup({ lapseSeconds: 60 });
     await openSession(user, "JD", "Jo Doe");
     // Inside the session the act is Jo's without a prompt (E-01 step 4).
