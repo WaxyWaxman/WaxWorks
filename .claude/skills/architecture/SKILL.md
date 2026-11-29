@@ -37,6 +37,12 @@ Everything lives in one document: [`docs/architecture.md`](../../../docs/archite
 a prompt.** This project's decisions move fast and supersede each other; a snapshot
 enforced as current is worse than no knowledge at all.
 
+**Deriving a new design? Grill it first.** For a genuinely new `A-n` or a new
+structural choice, open with a **grilling** interview — `/grill-me` (the `grilling`
+skill) — to put the design tree to the user before you write, then record what it
+settles the usual way. When you are revising or superseding a recorded decision,
+leave what is already settled alone and work the change itself.
+
 ## Recording a decision
 
 A-n numbers are permanent, like flow IDs. Take the next unused number, append to the
