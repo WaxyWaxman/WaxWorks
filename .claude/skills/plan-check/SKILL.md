@@ -1,7 +1,7 @@
 ---
 name: plan-check
 description: Check a proposal, plan, or suggested change against the decisions already recorded, and report conflicts before anything is written. Use when the user proposes a feature, approach, or change and wants to know whether it contradicts existing decisions, or asks "does this conflict with anything" / "can we do X".
-model: fable
+model: opus
 ---
 
 # Check a plan against the record

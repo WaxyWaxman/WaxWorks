@@ -1,7 +1,7 @@
 # Wax Works — the build workflow
 
 **Status:** Ratified 2026-09-17 (files for work orders; a path hook on the developer subagent; developer as both skill and subagent)
-**Amended:** 2026-11-29 (sr-talbot; GimpyMatey's assent pending) — **models by role**: planners on Fable, the developer on Sonnet, reviewers on Opus, so whatever judges is also a different model from what wrote; and **`scripts/hooks/pr_guard.py`** on every session's Bash, refusing `gh pr merge`, stacked pull requests, and pushes to `main`, `staging` or a branch whose pull request is no longer open (§1)
+**Amended:** 2026-11-29 (sr-talbot; GimpyMatey's assent pending) — **models by role**: planners and qa-reviewer on Opus, the architect on Fable, the developer on Sonnet, so neither reviewer is the model that wrote the code; and **`scripts/hooks/pr_guard.py`** on every session's Bash, refusing `gh pr merge`, stacked pull requests, and pushes to `main`, `staging` or a branch whose pull request is no longer open (§1)
 **Amended:** 2026-09-21 — a blocking finding whose remedy is not code is **`discharged`** by a human naming what discharged it, rather than having no terminal state at all. Surfaced by M0 finding 28, which can never be marked `fixed` (§2, §4)
 **Owners:** sr-talbot, GimpyMatey
 
@@ -44,11 +44,12 @@ never writes its own checklist and never judges its own evidence.
 
 | Role | Model | Where it is set |
 |---|---|---|
-| Planning | Fable | `spec-auditor`; `/plan-check`, `/flow-clarify`, `/flow-new`, `/spec-audit` |
+| Planning | Opus | `spec-auditor`; `/plan-check`, `/flow-clarify`, `/flow-new`, `/spec-audit` |
 | Developer | Sonnet | `developer`; `/develop` |
-| Reviewers | Opus | `qa-reviewer`, `architect` |
+| QA reviewer | Opus | `qa-reviewer` |
+| Architect | Fable | `architect`; `/architecture` |
 
-A skill with no `model:` runs on the session's model: `/work-order`, `/qa`, `/architecture`, and the gate-4 `/code-review`. So the coordinator session should not be on Sonnet, or gate 4 is judged by the developer's own model. **Consequence accepted:** a weaker writer than its judges. Expect more findings and rework passes per order. Tests-first, `check_coverage.py` and CI catch a weak writer deterministically; nothing deterministic would catch a weak reviewer. The reviewers are still the same model family as the developer, so this does not fully decorrelate them.
+A skill with no `model:` runs on the session's model: `/work-order`, `/qa`, and the gate-4 `/code-review`. So the coordinator session should not be on Sonnet, or gate 4 is judged by the developer's own model. **Consequence accepted:** a weaker writer than its judges. Expect more findings and rework passes per order. Tests-first, `check_coverage.py` and CI catch a weak writer deterministically; nothing deterministic would catch a weak reviewer. The two reviewers are on different models from each other and from the developer. They are still one model family, so this reduces correlated misses but does not remove them.
 
 **Pull-request rules as a hook.** `scripts/hooks/pr_guard.py`, registered in `.claude/settings.json`, refuses `gh pr merge` (gate 6), `gh pr create` onto a base other than `main` or `staging` or from a branch that contains another open pull request's head (no stacked pull requests), and `git push` to `main`, to `staging`, or to a branch whose pull request is `MERGED` or `CLOSED`. It fails open when `gh` cannot answer; branch protection is the backstop.
 
@@ -160,7 +161,25 @@ prototype column gates a milestone.
 
 ---
 
+## 7. Unattended runs: notifications
+
+_Status: recommended by sr-talbot 2026-11-29, GimpyMatey's assent pending. No unattended run exists yet; this is the rule the first one is built to._
+
+A run with nobody at the keyboard reaches a person in two ways, both required:
+
+| Event | Phone (Claude) | GitHub |
+|---|---|---|
+| **Blocked**: a row `Blocked`, a `disputed` blocking finding, a hook refusal the run cannot route around, or a cap hit (turns, spend, rework passes) | `PushNotification` **at once**, leading with the order and the gate: `O-01-D-M1 blocked: row 12 needs a human (open question, E-01)` | A comment on the order's pull request naming the **Needs a human** item. The run then moves to the next order; it never waits |
+| **Complete**: the last order of the run is at a terminal state | `PushNotification` once: orders run, pull requests opened, how many are blocked, spend | The pull requests themselves |
+| **Failed**: crash, CI unreachable, environment broken | `PushNotification` with the one-line error | None |
+
+- **One push per event, under 200 characters, no secrets, no decision text beyond the row number.** A push is a pointer to the pull request, not the record. The record is the order file.
+- **The phone only gets it if Remote Control is connected** for the run's session (Settings → Claude Code → *Connect new sessions to Remote Control*). Otherwise the push stops at the desktop.
+- **GitHub does not notify you of your own actions.** A run using sr-talbot's `gh` token cannot request sr-talbot's review or usefully @-mention them. GitHub notifications reach whichever owner did *not* run the job, or both once runs use a separate bot account or GitHub App. Opening one is an open question below.
+
 ## Open questions
+
+- **A bot identity for unattended runs**, so GitHub notifies both owners of a run's pull requests and comments, and branch protection can tell agent pushes from human ones. Owner: the user.
 
 - **Where `e2e/` lives** and whether `docs/build/orders/` needs an index —
   neither is in [architecture](../architecture.md) §7. Owner: `/architecture`.
