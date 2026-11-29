@@ -1,4 +1,4 @@
--- Wax Works — the seed (architecture §7; A-101 as A-110, A-115 and A-145 amend it).
+-- Wax Works — the seed (architecture §7; A-101 as A-110, A-115, A-145 and A-165 amend it).
 --
 -- RULES (A-101, ratified 2026-09-20)
 --
@@ -29,10 +29,16 @@
 --      Supabase Auth; a change to A-87's hook breaks the seed first. The claims
 --      are cleared at the end of the file.
 --
---   4. Refusal. The seed refuses to run when an Organization already exists —
---      any Organization (the order's row 11, approved 2026-11-28) — before
---      writing anything. It never runs against production: a seeded PIN is a
---      known credential (A-100, A-101, A-109).
+--   4. Refusal (A-165, amending A-101's refusal clause). Before writing
+--      anything, the seed refuses a database in which any Organization, any
+--      system_administrators row or a pin_pepper Vault secret already exists,
+--      and then creates its fabricated pepper unconditionally.
+--      Production holds a pepper and its System Administrators before its first
+--      Organization (runbook), so reading Organizations alone would let a
+--      mistaken `db push --include-seed` or `db reset --linked` install this
+--      file's public pepper and an active fabricated System Administrator there.
+--      It never runs against production: a seeded PIN is a known credential
+--      (A-100, A-101, A-109).
 --
 -- The seeded values (one Organization, its Owner, one Store, one Manager, one
 -- Employee) were approved 2026-11-28 by sr-talbot with docs/build/orders/M1-seed.md.
@@ -53,18 +59,21 @@ declare
   v_store_id uuid;
   v_manager  uuid;
 begin
-  -- A-101: the refusal, first — before the pepper, the fabricated row or any call.
-  if exists (select 1 from public.organizations) then
-    raise exception 'seed_refused: an Organization already exists; the seed runs only against an empty database and never against production (A-101)';
+  -- A-165, A-101: the refusal, first — before the pepper, the fabricated row or any
+  -- call. Any one of the three means this is not a freshly reset database.
+  if exists (select 1 from public.organizations)
+     or exists (select 1 from public.system_administrators)
+     or exists (select 1 from vault.secrets where name = 'pin_pepper') then
+    raise exception 'seed_refused: the database already holds an Organization, a System Administrator or a pin_pepper secret; the seed runs only against an empty database and never against production (A-101, A-165)';
   end if;
 
   -- BOOTSTRAP (A-115, A-101 as amended): the PIN pepper. Production's is created
   -- by hand, generated in the database and seen by nobody (runbook). This one is
   -- FIXED AND FABRICATED — public by construction, harmless wherever the seed runs,
   -- since no real PIN exists here, and production is never seeded. Before any PIN
-  -- is set below.
-  perform vault.create_secret('waxworks-local-pin-pepper-fabricated-not-a-secret', 'pin_pepper')
-    where not exists (select 1 from vault.secrets where name = 'pin_pepper');
+  -- is set below. Unconditional (A-165): the refusal above has already stopped a
+  -- database holding a pepper.
+  perform vault.create_secret('waxworks-local-pin-pepper-fabricated-not-a-secret', 'pin_pepper');
 
   -- BOOTSTRAP (A-110, as A-145 amends it): one fabricated System Administrator, the
   -- actor the seed's organization_create runs as. Stands in for the row a project
@@ -89,8 +98,9 @@ begin
 
   -- ── Block 2 — A-112, O-01 d2, E-01 d36: the Store, on the Owner's personal session ──
   -- The personal-session shape A-87's hook issues for an Owner with no Store
-  -- picked: principal person, org_id, user_id, no store_id. No `sub`: the seeded
-  -- Owner has no Auth user (A-101's Auth half), and the header reads user_id.
+  -- picked: principal person, org_id, user_id, no store_id. No `sub`, by design:
+  -- the seeded Owner has no Auth user (A-101's Auth half), so there is none to
+  -- name, and the header reads user_id, not sub.
   perform set_config('request.jwt.claims',
     jsonb_build_object('role', 'authenticated', 'principal', 'person', 'org_id', v_org_id, 'user_id', v_owner_id)::text, false);
   -- O-01 d2: a trading name and a store account email; store_create writes the
@@ -110,7 +120,9 @@ begin
 
   -- ── Block 3 — §7, M-04 d27, d28, d34: Users, assignments and the Manager's PIN ──
   -- The same Owner's personal session, now with the Store store_create picked
-  -- (E-01 d36, d43): the hook issues the pick as store_id.
+  -- (E-01 d36, d43): the hook issues the pick as store_id. Still no `sub`, by
+  -- design: the seeded Owner has no Auth user (A-101's Auth half), and a person's
+  -- functions read user_id — only the sysadmin header reads `sub` (block 1).
   perform set_config('request.jwt.claims',
     jsonb_build_object('role', 'authenticated', 'principal', 'person', 'org_id', v_org_id, 'user_id', v_owner_id,
                        'store_id', v_store_id)::text, false);

@@ -1,6 +1,12 @@
 -- M1 seed (D) — what `supabase db reset` leaves behind (docs/build/orders/M1-seed.md).
--- Rows 2, 3, 4, 6, 7, 8, 9 and 10 of the order. Reads the seeded state; writes
--- nothing that survives (the one terminal below is a fixture, rolled back).
+-- Rows 2, 3, 4, 6, 7, 8, 9, 10, 16, 17 and 19 of the order. Reads the seeded state;
+-- writes nothing that survives (the one terminal below is a fixture, rolled back).
+--
+-- Row 19: every count reads the seed's own rows — the Organization whose creation
+-- entry names the fabricated System Administrator, the system_administrators row
+-- with the fixed uuid — so a committed row another suite left behind fails nothing
+-- here it does not concern. Whether the database held anything before the seed is
+-- A-165's refusal's question, not this file's.
 --
 --   A-145         - the Organization and first Owner through organization_create,
 --                   under the fabricated System Administrator's sysadmin claims.
@@ -11,6 +17,8 @@
 --   E-01 d36      - the Store the Owner creates becomes their pick.
 --   O-01 d18      - every seeded address distinct, trimmed and case-folded.
 --   M-04 d27, d28, d34 - Users by user_add, assigned; a Manager's PIN by user_set_pin.
+--   M-04 d28, d35, d50, d51 - user_set_pin ran: a second pin_set, after invite_sent.
+--   A-101, A-87   - block 1's sysadmin claims are what the access-token hook issues.
 --
 -- The seeded values are the order's, approved 2026-11-28 by sr-talbot under its
 -- Needs a human.
@@ -20,8 +28,12 @@ select no_plan();
 create function pg_temp.sysadmin() returns uuid language sql immutable as $$
   select '00000000-0000-0000-5eed-000000000001'::uuid
 $$;
+-- Row 19: the seed's Organization is the one its creation entry says the fabricated
+-- System Administrator created, not whichever is named WaxWorks Dev.
 create function pg_temp.org() returns uuid language sql stable as $$
-  select o.id from public.organizations o where o.name = 'WaxWorks Dev'
+  select o.id from public.organizations o
+   where o.log -> 0 ->> 'action' = 'organization_created'
+     and (o.log -> 0 ->> 'actor_user_id')::uuid = pg_temp.sysadmin()
 $$;
 create function pg_temp.store() returns uuid language sql stable as $$
   select s.id from public.stores s where s.org_id = pg_temp.org() and s.trading_name = 'Seed Records'
@@ -34,15 +46,19 @@ create function pg_temp.employee() returns uuid language sql stable as $$
 $$;
 
 -- ── Row 3: A-110 — one fabricated System Administrator ─────────────────────
-select is((select count(*)::int from public.system_administrators), 1,
-  'A-110 - the seed writes exactly one system_administrators row');
-select is((select row(a.auth_user_id, a.name, a.active)::text from public.system_administrators a),
+select is((select count(*)::int from public.system_administrators a where a.auth_user_id = pg_temp.sysadmin()), 1,
+  'A-110 - the seed writes its one system_administrators row, the fixed uuid');
+select is((select row(a.auth_user_id, a.name, a.active)::text from public.system_administrators a
+            where a.auth_user_id = pg_temp.sysadmin()),
   row(pg_temp.sysadmin(), 'Seed System Administrator', true)::text,
   'A-110 - the fabricated row: a fixed auth_user_id, named Seed System Administrator, active');
 
 -- ── Row 2: A-145 — the Organization and its first Owner, by organization_create ──
-select is((select count(*)::int from public.organizations), 1, 'A-145 - exactly one Organization is seeded');
-select is((select row(o.name, o.active)::text from public.organizations o), row('WaxWorks Dev', true)::text,
+select is((select count(*)::int from public.organizations o
+            where o.log -> 0 ->> 'action' = 'organization_created'
+              and (o.log -> 0 ->> 'actor_user_id')::uuid = pg_temp.sysadmin()), 1,
+  'A-145 - exactly one Organization is seeded: one creation entry names the fabricated System Administrator');
+select is((select row(o.name, o.active)::text from public.organizations o where o.id = pg_temp.org()), row('WaxWorks Dev', true)::text,
   'A-145 - the seeded Organization is WaxWorks Dev, active');
 select is((select o.log -> 0 ->> 'action' from public.organizations o where o.id = pg_temp.org()), 'organization_created',
   'A-145 - its organizations.log opens with organization_created, written by the function');
@@ -53,7 +69,7 @@ select is((select o.log -> 0 ->> 'principal' from public.organizations o where o
 -- ok(coalesce(a = b, false)) rather than is(a, b): is() passes null = null, which an
 -- empty database gives (the red run, before the seed was written).
 select ok(coalesce((select (o.log -> 0 ->> 'actor_user_id')::uuid from public.organizations o where o.id = pg_temp.org())
-          = (select a.auth_user_id from public.system_administrators a where a.active), false),
+          = (select a.auth_user_id from public.system_administrators a where a.auth_user_id = pg_temp.sysadmin() and a.active), false),
   'A-110 - the active system_administrators row is the actor on the creation entry');
 select is((select count(*)::int from public.users u where u.org_id = pg_temp.org() and u.role = 'owner'), 1,
   'A-145 - exactly one Owner is seeded');
@@ -73,7 +89,7 @@ select is((select count(*)::int from public.user_pins p where p.user_id = pg_tem
 select lives_ok($$ select authz.pin_pepper() $$, 'A-115 - authz.pin_pepper() returns without raising on the seeded database');
 
 -- ── Row 6: A-112, O-01 d2, A-142 — the Store, by store_create ──────────────
-select is((select count(*)::int from public.stores), 1, 'A-112 - exactly one Store is seeded');
+select is((select count(*)::int from public.stores s where s.org_id = pg_temp.org()), 1, 'A-112 - exactly one Store is seeded');
 select is((select row(s.store_number, s.position, s.trading_name, s.store_account_email, s.auth_user_id)::text
              from public.stores s where s.id = pg_temp.store()),
           row(1000001, 1, 'Seed Records', 'store@seed.waxworks.test', null::uuid)::text,
@@ -138,6 +154,41 @@ select is((select count(*)::int from public.user_pins p
   'M-04 d28 - no seeded Employee has a user_pins row');
 select ok((select u.log @> '[{"action": "pin_set"}]'::jsonb from public.users u where u.id = pg_temp.person('manager@seed.waxworks.test')),
   'M-04 d28 - the Manager''s PIN was set through the write surface (pin_set logged)');
+
+-- ── Row 16: M-04 d28 as d50, d51 amend it, with d35 — user_set_pin ran ─────
+-- user_add writes a store-holding Manager's PIN (d35) and logs pin_set before
+-- invite_sent; the seed's user_set_pin re-sets it and logs a second pin_set after.
+-- Without the user_set_pin call the log holds one, and these fail.
+create function pg_temp.mlog() returns table (action text, n bigint) language sql stable as $$
+  select e ->> 'action', x.n
+    from public.users u, jsonb_array_elements(u.log) with ordinality x(e, n)
+   where u.id = pg_temp.person('manager@seed.waxworks.test')
+$$;
+select is((select count(*)::int from pg_temp.mlog() where action = 'pin_set'), 2,
+  'M-04 d28, d35 - the seeded Manager''s log holds exactly two pin_set entries: user_add''s and user_set_pin''s');
+select ok(coalesce((select max(n) from pg_temp.mlog() where action = 'pin_set')
+                 > (select max(n) from pg_temp.mlog() where action = 'invite_sent'), false),
+  'M-04 d28, d50, d51 - the second pin_set comes after invite_sent: user_set_pin ran after user_add');
+select is((select p.set_by from public.user_pins p where p.user_id = pg_temp.person('manager@seed.waxworks.test')), 'owner',
+  'M-04 d50, d51 - the held PIN was set by an Owner (user_pins.set_by = owner)');
+
+-- ── Row 17: A-101, A-87 — block 1's claims are the hook's ──────────────────
+-- seed.sql block 1's claims, copied as a literal; tests/seed.test.ts holds this
+-- literal equal to the file's, key for key, so the chain is hook = literal = seed.
+create function pg_temp.seed_block1_claims() returns jsonb language sql immutable as $$
+  select jsonb_build_object('role', 'sysadmin', 'sub', pg_temp.sysadmin(), 'principal', 'sysadmin')
+$$;
+create function pg_temp.principal_shape(c jsonb) returns jsonb language sql immutable as $$
+  select jsonb_build_object('principal', c -> 'principal', 'org_id', c -> 'org_id',
+                            'store_id', c -> 'store_id', 'user_id', c -> 'user_id')
+$$;
+-- The event Supabase Auth sends for the fabricated row signing in by passkey.
+select is(pg_temp.principal_shape(authz.access_token_hook(jsonb_build_object(
+            'user_id', pg_temp.sysadmin(),
+            'claims', jsonb_build_object('sub', pg_temp.sysadmin(), 'role', 'authenticated',
+                                         'amr', jsonb_build_array(jsonb_build_object('method', 'passkey'))))) -> 'claims'),
+          pg_temp.principal_shape(pg_temp.seed_block1_claims()),
+  'A-101, A-87 - the access-token hook, fed the fabricated System Administrator''s event, issues the principal, org_id, store_id and user_id seed.sql block 1 sets');
 
 -- Integration: the seeded PIN resolves to the seeded Manager at the seeded Store.
 -- The terminal is a fixture of this test only, rolled back.

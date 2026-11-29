@@ -20,6 +20,13 @@ select no_plan();
 -- fixture. Their log entries were written by the seed's organization_create, not by
 -- this file's calls, so "every entry the three wrote" below is read beside them.
 create temp table seeded_orgs as select id from public.organizations;
+-- M1 seed (row 18): excluding them below must not drop the guard on them, so their
+-- logs and their Users' logs are snapshotted here and asserted unchanged at the end
+-- — a stray entry this file's calls wrote onto a seeded row fails there.
+create temp table seeded_logs as
+  select 'organizations' tbl, o.id, o.log from public.organizations o where o.id in (select id from seeded_orgs)
+  union all
+  select 'users', u.id, u.log from public.users u where u.org_id in (select id from seeded_orgs);
 
 -- ── Fixture (S-01 D M1). The states the three act on, written by hand. ──────
 --
@@ -436,6 +443,16 @@ select is(pg_temp.recover(pg_temp.org('e'), null, 'Ed New', 'ed@e.test', pg_temp
   pg_temp.refusal('42501', 'role_refused', 'sysadmin'),
   'A-140 - and on the invite branch, whose last lock is the same step');
 select ok(pg_temp.unchanged('e', pg_temp.org('e')), 'A-140 - nothing written there either');
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- M1 seed row 18: the Organizations present before the fixture, untouched
+-- ════════════════════════════════════════════════════════════════════════════
+select is((select coalesce(jsonb_agg(jsonb_build_array(x.tbl, x.id, x.log) order by x.tbl, x.id), '[]')
+             from (select 'organizations' tbl, o.id, o.log from public.organizations o where o.id in (select id from seeded_orgs)
+                   union all
+                   select 'users', u.id, u.log from public.users u where u.org_id in (select id from seeded_orgs)) x),
+          (select coalesce(jsonb_agg(jsonb_build_array(l.tbl, l.id, l.log) order by l.tbl, l.id), '[]') from seeded_logs l),
+  'A-90, S-01 - nothing this file''s calls did wrote onto an Organization present before the fixture, or onto its Users: their logs are as snapshotted');
 
 select * from finish();
 rollback;
