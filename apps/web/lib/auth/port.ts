@@ -19,6 +19,9 @@ export type AuthResult = { ok: true } | { ok: false; reason: AuthFailure };
 export const LINK_TYPES = ["invite", "recovery", "magiclink", "email"] as const;
 export type LinkType = (typeof LINK_TYPES)[number];
 
+/** A-166: a registration answers the new passkey's id, so the page can delete it if it landed on another account. */
+export type RegisterResult = { ok: true; passkeyId: string } | { ok: false; reason: AuthFailure };
+
 export type AuthEvent = "signed_in" | "signed_out" | "refreshed";
 
 export interface AuthPort {
@@ -26,8 +29,10 @@ export interface AuthPort {
   signInWithPassword(email: string, password: string): Promise<AuthResult>;
   /** E-01 d33: a Manager's or Owner's personal session — a passkey, nothing else. */
   signInWithPasskey(): Promise<AuthResult>;
-  /** A-117: on an enrolment session, create the passkey. */
-  registerPasskey(): Promise<AuthResult>;
+  /** A-117: on an enrolment session, create the passkey — for whichever session the browser holds when it runs (A-166). */
+  registerPasskey(): Promise<RegisterResult>;
+  /** A-166: delete a passkey by id, through the session the browser holds now. */
+  deletePasskey(passkeyId: string): Promise<AuthResult>;
   /** E-01 d35, A-116: verify an emailed link's token_hash on the product's own origin. */
   verifyLink(tokenHash: string, type: LinkType): Promise<AuthResult>;
   /** A new token — after a Store pick, so the hook copies it into the claims (E-01 d27, A-87). */

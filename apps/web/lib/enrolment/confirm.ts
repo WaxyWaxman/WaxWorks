@@ -2,6 +2,7 @@
 // the server confirms it with Supabase — the person's passkeys, listed under
 // the service-role key — and only then records the enrolment through
 // auth_user_link (kind `passkey`), which sets users.passkey_enrolled_at.
+// A-166: and only for the Auth user the page's link opened.
 //
 // A System Administrator's enrolment session carries no user_id (S-01 d13,
 // A-147): their enrolment is a runbook fact and the write-back is not called
@@ -15,6 +16,11 @@ import type { Claims } from "@/lib/auth/claims";
 export type EnrolmentResult = { ok: true } | { ok: false; reason: "not_enrolment" | "no_passkey" | "link_refused" | "unreachable" };
 
 export interface EnrolmentDeps {
+  /**
+   * The Auth user the accept page's link opened, as the page sends it (A-166).
+   * It only narrows: the write-back still uses the verified claims (A-117).
+   */
+  expectedSub: string;
   /** The caller's claims, verified with Supabase Auth by the action — never taken from the browser's word. */
   claims: Claims | null;
   /** How many passkeys Supabase Auth holds for this Auth user (GET /admin/users/{id}/passkeys, A-117). */
@@ -23,8 +29,8 @@ export interface EnrolmentDeps {
   wax: WaxClient;
 }
 
-export async function confirmEnrolment({ claims, listPasskeys, wax }: EnrolmentDeps): Promise<EnrolmentResult> {
-  if (!claims || claims.principal !== "enrolment" || !claims.sub) return { ok: false, reason: "not_enrolment" };
+export async function confirmEnrolment({ expectedSub, claims, listPasskeys, wax }: EnrolmentDeps): Promise<EnrolmentResult> {
+  if (!claims || claims.principal !== "enrolment" || !claims.sub || claims.sub !== expectedSub) return { ok: false, reason: "not_enrolment" };
   let count: number;
   try {
     count = await listPasskeys(claims.sub);

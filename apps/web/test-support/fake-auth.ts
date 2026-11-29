@@ -1,14 +1,19 @@
 // A test's AuthPort: records every call, answers as the test sets it, and can
 // play the events Supabase Auth would (a refused refresh arrives as signed_out).
 import type { Claims } from "@/lib/auth/claims";
-import type { AuthEvent, AuthPort, AuthResult, LinkType } from "@/lib/auth/port";
+import type { AuthEvent, AuthPort, AuthResult, LinkType, RegisterResult } from "@/lib/auth/port";
 
 export interface FakeAuth extends AuthPort {
   calls: { method: string; args: unknown[] }[];
   /** The claims claims() reports. */
   current: Claims | null;
-  /** What each method answers; default ok. */
-  answers: Partial<Record<"signInWithPassword" | "signInWithPasskey" | "registerPasskey" | "verifyLink" | "refresh", AuthResult>>;
+  /** What each method answers; default ok (registerPasskey: `{ ok: true, passkeyId: "passkey-1" }`). */
+  answers: Partial<Record<"signInWithPassword" | "signInWithPasskey" | "verifyLink" | "refresh" | "deletePasskey", AuthResult>> & { registerPasskey?: RegisterResult };
+  /**
+   * Runs inside a method's call, before it answers — e.g. another tab switching
+   * the stored session while the create prompt is open (A-166).
+   */
+  during: Partial<Record<"registerPasskey" | "deletePasskey" | "signInWithPasskey", () => void>>;
   /** Claims after a successful sign-in, verify or refresh. */
   next: Partial<Record<"signInWithPassword" | "signInWithPasskey" | "verifyLink" | "refresh", Claims>>;
   emit(event: AuthEvent): void;
@@ -27,6 +32,7 @@ export function createFakeAuth(initial: Claims | null = null): FakeAuth {
     calls: [],
     current: initial,
     answers: {},
+    during: {},
     next: {},
     emit(event) {
       for (const l of [...listeners]) l(event);
@@ -44,11 +50,18 @@ export function createFakeAuth(initial: Claims | null = null): FakeAuth {
     },
     async signInWithPasskey() {
       fake.calls.push({ method: "signInWithPasskey", args: [] });
+      fake.during.signInWithPasskey?.();
       return settle("signInWithPasskey", "signed_in");
     },
     async registerPasskey() {
       fake.calls.push({ method: "registerPasskey", args: [] });
-      return fake.answers.registerPasskey ?? { ok: true };
+      fake.during.registerPasskey?.();
+      return fake.answers.registerPasskey ?? { ok: true, passkeyId: "passkey-1" };
+    },
+    async deletePasskey(passkeyId: string) {
+      fake.calls.push({ method: "deletePasskey", args: [passkeyId] });
+      fake.during.deletePasskey?.();
+      return fake.answers.deletePasskey ?? { ok: true };
     },
     async verifyLink(tokenHash: string, type: LinkType) {
       fake.calls.push({ method: "verifyLink", args: [tokenHash, type] });

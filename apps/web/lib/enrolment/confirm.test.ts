@@ -20,6 +20,7 @@ describe("E-01 d37 with A-117 — the server confirms the new passkey with Supab
     const order: string[] = [];
     const listPasskeys = vi.fn(async (id: string) => { order.push(`list:${id}`); return 1; });
     const result = await confirmEnrolment({
+      expectedSub: AUTH_ID,
       claims: claims({ principal: "enrolment", user_id: w.people.MM, sub: AUTH_ID }),
       listPasskeys,
       wax: { rpc: async (fn, args) => { order.push(fn); return rec.client.rpc(fn, args); } },
@@ -33,6 +34,7 @@ describe("E-01 d37 with A-117 — the server confirms the new passkey with Supab
   it("A-117 — with no passkey listed, nothing is recorded", async () => {
     const { w, rec } = await setup();
     const result = await confirmEnrolment({
+      expectedSub: AUTH_ID,
       claims: claims({ principal: "enrolment", user_id: w.people.MM, sub: AUTH_ID }),
       listPasskeys: async () => 0,
       wax: rec.client,
@@ -44,7 +46,7 @@ describe("E-01 d37 with A-117 — the server confirms the new passkey with Supab
   it("A-117 — a session that is not an enrolment session confirms nothing", async () => {
     const { w, rec } = await setup();
     const listPasskeys = vi.fn(async () => 1);
-    const result = await confirmEnrolment({ claims: claims({ principal: "person", org_id: w.org_id, user_id: w.people.MM, sub: AUTH_ID }), listPasskeys, wax: rec.client });
+    const result = await confirmEnrolment({ expectedSub: AUTH_ID, claims: claims({ principal: "person", org_id: w.org_id, user_id: w.people.MM, sub: AUTH_ID }), listPasskeys, wax: rec.client });
     expect(result).toEqual({ ok: false, reason: "not_enrolment" });
     expect(listPasskeys).not.toHaveBeenCalled();
     expect(rec.calls).toHaveLength(0);
@@ -53,6 +55,7 @@ describe("E-01 d37 with A-117 — the server confirms the new passkey with Supab
   it("A-117 — a refused write-back is reported, not swallowed", async () => {
     const { w, rec } = await setup();
     const result = await confirmEnrolment({
+      expectedSub: AUTH_ID,
       claims: claims({ principal: "enrolment", user_id: w.people.JD, sub: AUTH_ID }),
       listPasskeys: async () => 1,
       wax: rec.client,
@@ -61,11 +64,28 @@ describe("E-01 d37 with A-117 — the server confirms the new passkey with Supab
   });
 });
 
+describe("A-166 — the confirm action refuses not_enrolment when the verified sub differs from the one the page sends", () => {
+  it("A-166 (4) — an enrolment session whose sub is not the page's expected sub confirms nothing and records nothing", async () => {
+    const { w, rec } = await setup();
+    const listPasskeys = vi.fn(async () => 1);
+    const result = await confirmEnrolment({
+      expectedSub: "22222222-2222-4222-8222-222222222222",
+      claims: claims({ principal: "enrolment", user_id: w.people.MM, sub: AUTH_ID }),
+      listPasskeys,
+      wax: rec.client,
+    });
+    expect(result).toEqual({ ok: false, reason: "not_enrolment" });
+    expect(listPasskeys).not.toHaveBeenCalled();
+    expect(rec.calls).toHaveLength(0);
+    expect(w.fake.inspect().users.find((u) => u.user_id === w.people.MM)!.passkey_enrolled_at).toBeNull();
+  });
+});
+
 describe("S-01 d13 with A-147 and A-143 — a System Administrator's invite opens the accept page as an enrolment session with no user_id; the write-back is not called", () => {
   it("A-143 — sysadmin claims: passkey confirmed, auth_user_link not called", async () => {
     const { rec } = await setup();
     const listPasskeys = vi.fn(async () => 1);
-    const result = await confirmEnrolment({ claims: claims({ principal: "enrolment", user_id: null, sub: AUTH_ID }), listPasskeys, wax: rec.client });
+    const result = await confirmEnrolment({ expectedSub: AUTH_ID, claims: claims({ principal: "enrolment", user_id: null, sub: AUTH_ID }), listPasskeys, wax: rec.client });
     expect(result).toEqual({ ok: true });
     expect(listPasskeys).toHaveBeenCalledWith(AUTH_ID);
     expect(rec.calls).toHaveLength(0);

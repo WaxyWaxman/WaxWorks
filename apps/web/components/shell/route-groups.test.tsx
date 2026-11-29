@@ -59,8 +59,8 @@ describe("M-06 d45 — the staff session stays active on its terminal for the pe
   });
 });
 
-describe("E-01 d5 — a lapsed or replaced session must never silently reattribute actions to the previous Employee (E-01 Requirements, d24)", () => {
-  it("E-01 d5 — store session with Jo's staff session open → a personal session → the store again: no one is signed in", async () => {
+describe("E-01 d24 — a lapsed or replaced session must never silently reattribute actions to the previous Employee (E-01 Requirements)", () => {
+  it("E-01 d24 — store session with Jo's staff session open → a personal session → the store again: no one is signed in", async () => {
     const { auth, w } = await tillWithSession();
     auth.next.signInWithPasskey = { ...w.ownerClaims, store_id: w.storeA, session_id: "owner-session" };
     await act(async () => { await auth.signInWithPasskey(); });
@@ -70,7 +70,7 @@ describe("E-01 d5 — a lapsed or replaced session must never silently reattribu
     await waitFor(() => expect(screen.getByLabelText("Staff session").textContent).toBe("No one signed in"));
   });
 
-  it("E-01 d5 — a new store session at the same Store (store → store, no sign-out between) starts with no one", async () => {
+  it("E-01 d24 — a new store session at the same Store (store → store, no sign-out between) starts with no one", async () => {
     const { auth, w } = await tillWithSession();
     auth.next.signInWithPassword = { ...w.storeClaims, session_id: "store-session-2" };
     await act(async () => { await auth.signInWithPassword("store@example.test", "pw"); });

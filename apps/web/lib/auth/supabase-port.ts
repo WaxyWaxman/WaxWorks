@@ -1,7 +1,7 @@
 // The real AuthPort, over supabase-js. Built once at the composition root.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { claimsFromAccessToken, type Claims } from "./claims";
-import type { AuthEvent, AuthFailure, AuthPort, AuthResult, LinkType } from "./port";
+import type { AuthEvent, AuthFailure, AuthPort, AuthResult, LinkType, RegisterResult } from "./port";
 
 /** An Auth error or a WebAuthn one (a cancelled ceremony has no HTTP status). */
 type ErrorLike = { message: string; status?: number | undefined; name?: string };
@@ -31,8 +31,13 @@ export function createSupabaseAuthPort(supabase: SupabaseClient): AuthPort {
       const { error } = await supabase.auth.signInWithPasskey();
       return result(error);
     },
-    async registerPasskey() {
-      const { error } = await supabase.auth.registerPasskey();
+    async registerPasskey(): Promise<RegisterResult> {
+      const { data, error } = await supabase.auth.registerPasskey();
+      if (error) return { ok: false, reason: failureOf(error) };
+      return { ok: true, passkeyId: data.id };
+    },
+    async deletePasskey(passkeyId: string) {
+      const { error } = await supabase.auth.passkey.delete({ passkeyId });
       return result(error);
     },
     async verifyLink(tokenHash: string, type: LinkType) {

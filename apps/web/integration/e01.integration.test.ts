@@ -182,7 +182,8 @@ describe("A-117 — the server half of the confirmation: claims verified, the pa
         const set = await wx.auth.setSession(t);
         if (set.error) return `setSession: ${set.error.message}`;
         const reg = await wx.auth.registerPasskey();
-        return reg.error ? `${reg.error.name}: ${reg.error.message}` : null;
+        // A-166: the page deletes by the id the registration answers (`data.id`).
+        return reg.error ? `${reg.error.name}: ${reg.error.message}` : typeof reg.data?.id === "string" && reg.data.id.length > 0 ? null : "registration answered no data.id";
       }, tokens);
       expect(registered).toBeNull();
     } finally {
@@ -198,7 +199,10 @@ describe("A-117 — the server half of the confirmation: claims verified, the pa
     expect(claims).toEqual(expect.objectContaining({ principal: "enrolment", user_id: person.id, sub: person.authId }));
 
     expect(await countPasskeys(person.authId)).toBeGreaterThan(0);
-    expect(await confirmEnrolment({ claims, listPasskeys: countPasskeys, wax: serviceWaxClient() })).toEqual({ ok: true });
+    // A-166 (4): a different expected sub is refused before anything is recorded.
+    expect(await confirmEnrolment({ expectedSub: "00000000-0000-4000-8000-000000000000", claims, listPasskeys: countPasskeys, wax: serviceWaxClient() })).toEqual({ ok: false, reason: "not_enrolment" });
+    expect(enrolled()).toBe(false);
+    expect(await confirmEnrolment({ expectedSub: person.authId, claims, listPasskeys: countPasskeys, wax: serviceWaxClient() })).toEqual({ ok: true });
     expect(enrolled()).toBe(true);
   });
 });
