@@ -17,6 +17,7 @@ import { createSupabaseReader } from "@/lib/wax/supabase-reader";
 import type { AuthPort } from "@/lib/auth/port";
 import type { Reader } from "@/lib/wax/reader";
 import { browserStorage } from "@/lib/terminal/terminal";
+import { StaffSessionsProvider } from "@/components/shell/staff-sessions";
 
 let supabase: SupabaseClient | null = null;
 const client = () => (supabase ??= createBrowserSupabase());
@@ -40,5 +41,9 @@ const deps: Deps = {
 };
 
 export function Providers({ children }: { children: ReactNode }) {
-  return <DepsProvider deps={deps}>{children}</DepsProvider>;
+  return (
+    <DepsProvider deps={deps}>
+      <StaffSessionsProvider>{children}</StaffSessionsProvider>
+    </DepsProvider>
+  );
 }

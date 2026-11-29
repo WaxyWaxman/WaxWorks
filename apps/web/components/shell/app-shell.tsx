@@ -15,11 +15,13 @@ import type { Claims } from "@/lib/auth/claims";
 import { SIGN_IN } from "@/lib/routes";
 import { StoreShell } from "./store-shell";
 import { PersonalShell } from "./personal-shell";
+import { useStaffSessions } from "./staff-sessions";
 
 type State = { status: "loading" } | { status: "ready"; claims: Claims | null };
 
 export function AppShell({ storeScoped, children }: { storeScoped: boolean; children: ReactNode }) {
   const { auth } = useDeps();
+  const sessions = useStaffSessions();
   const router = useRouter();
   const [state, setState] = useState<State>({ status: "loading" });
 
@@ -43,8 +45,10 @@ export function AppShell({ storeScoped, children }: { storeScoped: boolean; chil
   const claims = state.status === "ready" ? state.claims : null;
   const signedOut = state.status === "ready" && (!claims || !claims.principal);
   useEffect(() => {
-    if (signedOut) router.replace(SIGN_IN);
-  }, [signedOut, router]);
+    if (!signedOut) return;
+    sessions.end(); // E-01 d24: the store session is over, so is any staff session on it
+    router.replace(SIGN_IN);
+  }, [signedOut, router, sessions]);
 
   if (state.status === "loading") return <p className="p-4 text-sm text-muted-foreground">Loading…</p>;
   if (!claims || signedOut) return null;

@@ -19,11 +19,12 @@ import { ContractError } from "@waxworks/contracts";
 import { useDeps } from "@/lib/wax/deps";
 import type { Claims } from "@/lib/auth/claims";
 import type { Actor } from "@/lib/session/actor";
-import { StaffSession } from "@/lib/session/staff-session";
 import { reresolve } from "@/lib/session/reresolve";
+import { SIGN_IN } from "@/lib/routes";
 import { readTerminal, registerTerminal, type Terminal } from "@/lib/terminal/terminal";
 import { IdentificationPrompt } from "@/components/identify/identification-prompt";
 import { ShellContext, type IdentifyRequest, type ShellValue } from "./shell-context";
+import { useStaffSessions } from "./staff-sessions";
 
 /**
  * How often the shell re-reads the lapse setting and re-resolves its actor
@@ -51,12 +52,15 @@ export function StoreShell({ claims, children }: { claims: Claims; children: Rea
 function StaffLayer({ storeId, terminal, children }: { storeId: string; terminal: Terminal; children: ReactNode }) {
   const { wax, auth, reader } = useDeps();
   const router = useRouter();
-  const session = useMemo(() => new StaffSession(), []);
+  const sessions = useStaffSessions();
+  // Held above the route groups (staff-sessions.tsx): this layout unmounting is
+  // a move between screens, not the end of the staff session.
+  const session = useMemo(() => sessions.forStore(storeId), [sessions, storeId]);
   const snap = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   const [pending, setPending] = useState<Pending | null>(null);
   const pendingRef = useRef<Pending | null>(null);
 
-  // E-01 d4: activity is any keystroke or touch on this terminal.
+  // M-06 d45 (amending E-01 d4): activity is any keystroke or touch on this terminal.
   useEffect(() => {
     const onActivity = () => session.activity();
     document.addEventListener("keydown", onActivity);
@@ -64,7 +68,6 @@ function StaffLayer({ storeId, terminal, children }: { storeId: string; terminal
     return () => {
       document.removeEventListener("keydown", onActivity);
       document.removeEventListener("pointerdown", onActivity);
-      session.end("signed_out");
     };
   }, [session]);
 
@@ -118,9 +121,9 @@ function StaffLayer({ storeId, terminal, children }: { storeId: string; terminal
   }), [terminal, snap.actor, identify, session]);
 
   const signOut = async () => {
-    session.end("signed_out");
+    sessions.end();
     await auth.signOut();
-    router.replace("/sign-in");
+    router.replace(SIGN_IN);
   };
 
   return (

@@ -1,9 +1,10 @@
 // The test composition root (A-98): a test states its WaxClient, AuthPort,
 // Reader and storage, and renders under them.
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { render } from "@testing-library/react";
 import type { WaxClient } from "@waxworks/contracts";
 import { DepsProvider, type Deps } from "@/lib/wax/deps";
+import { StaffSessionsProvider } from "@/components/shell/staff-sessions";
 import type { Me, PinHeld, Reader } from "@/lib/wax/reader";
 import type { TerminalStorage } from "@/lib/terminal/terminal";
 import { createFakeAuth, type FakeAuth } from "./fake-auth";
@@ -51,6 +52,12 @@ export function makeDeps(partial: { wax: WaxClient; auth?: FakeAuth; reader?: Re
   };
 }
 
+/** Renders under the deps as app/providers.tsx does; `rerender` keeps the same providers, as the root layout persists across route groups. */
 export function renderWith(deps: Deps, ui: ReactElement) {
-  return render(<DepsProvider deps={deps}>{ui}</DepsProvider>);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <DepsProvider deps={deps}>
+      <StaffSessionsProvider>{children}</StaffSessionsProvider>
+    </DepsProvider>
+  );
+  return render(ui, { wrapper });
 }
