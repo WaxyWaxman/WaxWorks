@@ -31,6 +31,13 @@ skill preloaded into your context is the protocol you follow row by row.
   the existing tests; `docs/lexicon.md` searched for your Checklist's terms.
   Decisions here are superseded often, and the Checklist quotes each one — read
   the flow for the context around the quote, not to rediscover it.
+- **Consult your track's best-practice reference** as you write — **U:**
+  `.claude/skills/vercel-react-best-practices/SKILL.md` (React/Next.js); **D:**
+  `.claude/skills/supabase-postgres-best-practices/SKILL.md` (Postgres, RLS,
+  schema). Read the index, then the per-rule file you need. These are **advisory**:
+  where one disagrees with a WaxWorks decision, `conventions.md`, or an `A-n`, the
+  decision wins, and nothing in them widens your track or overrides A-4, A-5, or the
+  money rules.
 - **The stack is fixed.** Next.js App Router on Vercel (A-2), Supabase Postgres
   with RLS on every table and every write a `SECURITY DEFINER` function (A-4),
   committed migrations run by `supabase db reset` (A-10), pgTAP for D and vitest

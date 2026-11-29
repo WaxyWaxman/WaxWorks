@@ -51,5 +51,9 @@ Both rows say `Stub`.
 
 ## Then
 
-Offer to run `/flow-clarify <ID>` on it. A stub's value is that it is a place to put
-the next answer — say so, and get the first questions in front of the user.
+A new flow is new design, so open its clarify with a **grilling** interview:
+`/grill-me` (the `grilling` skill) maps the design tree and puts the whole
+answerable frontier to the user in one round before anything is written down. Then
+run `/flow-clarify <ID>` to record what the grilling settles as numbered decisions.
+A stub's value is that it is a place to put the next answer — say so, and get the
+first questions in front of the user.

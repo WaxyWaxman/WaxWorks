@@ -33,6 +33,11 @@ coverage/
 .claude/worktrees/
 .claude/settings.local.json
 
+# The skills.sh CLI re-creates a duplicate of every installed skill here on
+# `skills add` / `skills sync`; the tracked copies live under .claude/skills/, so
+# this duplicate is noise.
+.agents/
+
 # OS
 .DS_Store
 Thumbs.db

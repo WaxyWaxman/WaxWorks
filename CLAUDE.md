@@ -65,7 +65,7 @@ Read it before editing anything under `docs/`.
 
 ## The agents
 
-Three roles. Each is an **interactive skill** that converses and writes, paired with
+Each role is an **interactive skill** that converses and writes, paired with
 a **read-only subagent** for the read-heavy sweep. The subagent reports; it never
 edits. Whatever judges is not the thing that writes.
 
@@ -98,7 +98,20 @@ would flood the conversation.
 | `/qa` | Write, maintain, and run tests; decision-to-test traceability; keep the end-to-end register. Modes: `register`, `walk`, `automate`, `run`, `stale`, `ready` |
 | `qa-reviewer` | Read-only conformance review, error states, abuse paths, register drift, and the evidence on a work order |
 
-### 4. Development
+### 4. Code review (standards)
+
+The **standards lane**: does a diff follow the conventions we wrote down, and does
+it read cleanly? Distinct from `/qa` (spec conformance) and `/architecture`
+(security, structure) — it reviews `docs/build/conventions.md` conformance and the
+Fowler smell baseline, the one axis neither systematically does. Reports only; the
+developer applies fixes.
+
+| Entry point | Use it to |
+|---|---|
+| `/code-review` | Review the branch diff (default `origin/main...HEAD`) against `conventions.md`, `CONTRIBUTING.md`, and the smell baseline; lint/typecheck first |
+| `code-reviewer` | Read-only standards review behind `/code-review`; carries the smell baseline; writes nothing |
+
+### 5. Development
 
 Past the prototype, code is built to **work orders** under the workflow in
 [`docs/build/workflow.md`](docs/build/workflow.md). The developer never writes
@@ -110,6 +123,22 @@ its own checklist and never judges its own evidence.
 | `/develop <order>` | Build an approved order interactively, test-first, filling in its Evidence |
 | `developer` | The same protocol as a subagent, in its own worktree, with a hook that refuses writes outside its lane |
 
+### Imported skills
+
+Skills pulled in from skills.sh — used **inside** the lanes above, not as lanes of
+their own. Source and commit are pinned in `skills-lock.json`; `npx skills update`
+refreshes them.
+
+| Skill | Used by | For |
+|---|---|---|
+| `grill-me` → `grilling` | `/flow-new`, `/flow-clarify` (a `Stub` or a new capability), `/architecture` (a new `A-n`) | A relentless design-tree interview that surfaces every decision before anything is written. **New design and new features only** — never re-grill an existing `Specified` flow's settled decisions |
+| `vercel-react-best-practices` | the developer, **U** track | React/Next.js performance practice, consulted while writing `apps/web/` |
+| `supabase-postgres-best-practices` | the developer, **D** track | Postgres, RLS, and schema practice, consulted while writing `supabase/` |
+
+All three are **advisory**. A WaxWorks decision, `docs/build/conventions.md`, or an
+`A-n` always wins where one speaks — the imports inform the ground the specs leave
+open, and never supersede a decision or widen a developer's track.
+
 ### Routing
 
 | The request is about... | Goes to |
@@ -117,8 +146,10 @@ its own checklist and never judges its own evidence.
 | "can we do X" / a proposal that may conflict | `/plan-check` first, always |
 | Behaviour inside one flow | `/flow-clarify <ID>` |
 | A job not yet written down | `/flow-new` |
+| A new flow, capability, or design to stress-test before writing | `/grill-me` to open, then the owning skill records it |
 | Structure, security, reliability, tech choice | `/architecture` |
 | Whether code or the prototype matches the spec; tests; edge cases | `/qa` |
+| Whether code follows our conventions / reads cleanly; code smells | `/code-review` |
 | "Is this flow ready to test end to end?" / "what do we test at this milestone?" | `/qa ready` |
 | "Build E-05 for M4" / "what does E-05 need for M4" | `/work-order E-05 <D\|U>`, then `/develop` or `developer` |
 | "Is the developer done?" | `/work-order check` — never the developer's own report |
