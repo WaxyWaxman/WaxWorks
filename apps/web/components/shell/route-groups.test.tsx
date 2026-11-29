@@ -58,3 +58,33 @@ describe("M-06 d45 — the staff session stays active on its terminal for the pe
     expect(screen.getByLabelText("Staff session").textContent).toBe("No one signed in");
   });
 });
+
+describe("E-01 d5 — a lapsed or replaced session must never silently reattribute actions to the previous Employee (E-01 Requirements, d24)", () => {
+  it("E-01 d5 — store session with Jo's staff session open → a personal session → the store again: no one is signed in", async () => {
+    const { auth, w } = await tillWithSession();
+    auth.next.signInWithPasskey = { ...w.ownerClaims, store_id: w.storeA, session_id: "owner-session" };
+    await act(async () => { await auth.signInWithPasskey(); });
+    await waitFor(() => expect(screen.queryByLabelText("Staff session")).toBeNull());
+    auth.next.signInWithPassword = w.storeClaims;
+    await act(async () => { await auth.signInWithPassword("store@example.test", "pw"); });
+    await waitFor(() => expect(screen.getByLabelText("Staff session").textContent).toBe("No one signed in"));
+  });
+
+  it("E-01 d5 — a new store session at the same Store (store → store, no sign-out between) starts with no one", async () => {
+    const { auth, w } = await tillWithSession();
+    auth.next.signInWithPassword = { ...w.storeClaims, session_id: "store-session-2" };
+    await act(async () => { await auth.signInWithPassword("store@example.test", "pw"); });
+    await waitFor(() => expect(screen.getByLabelText("Staff session").textContent).toBe("No one signed in"));
+  });
+
+  it("E-01 d24 — an Auth session dropped without the sign-out button (a refused refresh) ends the staff session", async () => {
+    const { view, auth, w } = await tillWithSession();
+    act(() => { auth.current = null; auth.emit("signed_out"); });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/sign-in"));
+    view.rerender(<TillLayout><p>Till screen again</p></TillLayout>);
+    auth.next.signInWithPassword = w.storeClaims;
+    await act(async () => { await auth.signInWithPassword("store@example.test", "pw"); });
+    await screen.findByText("Till screen again");
+    expect(screen.getByLabelText("Staff session").textContent).toBe("No one signed in");
+  });
+});

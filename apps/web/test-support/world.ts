@@ -74,8 +74,8 @@ export async function makeWorld(options: { now?: () => Date } = {}): Promise<Wor
 
   return {
     fake, org_id, storeA, storeB, owner, people, terminalA, ownerClient, storeClient,
-    storeClaims: { principal: "store", org_id, store_id: storeA, user_id: null, sub: "store-a-auth" },
-    ownerClaims: { principal: "person", org_id, store_id: null, user_id: owner, sub: "owner-auth" },
+    storeClaims: { principal: "store", org_id, store_id: storeA, user_id: null, sub: "store-a-auth", session_id: "store-a-session" },
+    ownerClaims: { principal: "person", org_id, store_id: null, user_id: owner, sub: "owner-auth", session_id: "owner-session" },
   };
 }
 

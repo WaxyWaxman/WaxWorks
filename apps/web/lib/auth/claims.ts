@@ -16,6 +16,8 @@ export interface Claims {
   user_id: string | null;
   /** The Auth user id (JWT `sub`). */
   sub: string | null;
+  /** The Auth session id (JWT `session_id`): the same across refreshes, new at every sign-in. */
+  session_id: string | null;
 }
 
 function text(v: unknown): string | null {
@@ -31,6 +33,7 @@ export function claimsFrom(payload: Record<string, unknown>): Claims {
     store_id: text(payload.store_id),
     user_id: text(payload.user_id),
     sub: text(payload.sub),
+    session_id: text(payload.session_id),
   };
 }
 

@@ -15,7 +15,7 @@ import type { Claims } from "@/lib/auth/claims";
 import { SIGN_IN } from "@/lib/routes";
 import { StoreShell } from "./store-shell";
 import { PersonalShell } from "./personal-shell";
-import { useStaffSessions } from "./staff-sessions";
+import { storeSessionKey, useStaffSessions } from "./staff-sessions";
 
 type State = { status: "loading" } | { status: "ready"; claims: Claims | null };
 
@@ -45,17 +45,24 @@ export function AppShell({ storeScoped, children }: { storeScoped: boolean; chil
   const claims = state.status === "ready" ? state.claims : null;
   const signedOut = state.status === "ready" && (!claims || !claims.principal);
   useEffect(() => {
-    if (!signedOut) return;
-    sessions.end(); // E-01 d24: the store session is over, so is any staff session on it
-    router.replace(SIGN_IN);
-  }, [signedOut, router, sessions]);
+    if (signedOut) router.replace(SIGN_IN);
+  }, [signedOut, router]);
+
+  // E-01 d5, d24: a staff session lives on one store session only. Claims that
+  // are anything else — none (a dropped or signed-out session), a personal
+  // session, an enrolment — end the held one, so a later store session at the
+  // same Store never inherits it.
+  const notStore = state.status === "ready" && claims?.principal !== "store";
+  useEffect(() => {
+    if (notStore) sessions.end();
+  }, [notStore, sessions]);
 
   if (state.status === "loading") return <p className="p-4 text-sm text-muted-foreground">Loading…</p>;
   if (!claims || signedOut) return null;
 
   switch (claims.principal) {
     case "store":
-      return <StoreShell key={claims.store_id ?? ""} claims={claims}>{children}</StoreShell>;
+      return <StoreShell key={storeSessionKey(claims)} claims={claims}>{children}</StoreShell>;
     case "person":
       return <PersonalShell key={claims.user_id ?? ""} claims={claims} storeScoped={storeScoped}>{children}</PersonalShell>;
     case "enrolment":

@@ -18,7 +18,7 @@ describe("A-122 — the hook issues no token to an Employee or an inactive perso
 describe("A-87 — a session carries its principal and scope as claims", () => {
   it("A-87 — claims decode from an access token's payload", () => {
     const payload = btoa(JSON.stringify({ sub: "a", principal: "store", org_id: "o", store_id: "s" })).replace(/=+$/, "");
-    expect(claimsFromAccessToken(`x.${payload}.y`)).toEqual({ principal: "store", org_id: "o", store_id: "s", user_id: null, sub: "a" });
+    expect(claimsFromAccessToken(`x.${payload}.y`)).toEqual({ principal: "store", org_id: "o", store_id: "s", user_id: null, sub: "a", session_id: null });
     expect(claimsFromAccessToken("garbage").principal).toBeNull();
   });
 });

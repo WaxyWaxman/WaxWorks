@@ -25,7 +25,7 @@ import { SIGN_IN } from "@/lib/routes";
 import { readTerminal, registerTerminal, type Terminal } from "@/lib/terminal/terminal";
 import { IdentificationPrompt } from "@/components/identify/identification-prompt";
 import { ShellContext, type IdentifyRequest, type ShellValue } from "./shell-context";
-import { useStaffSessions } from "./staff-sessions";
+import { storeSessionKey, useStaffSessions } from "./staff-sessions";
 
 /**
  * How often the shell re-reads the lapse setting and re-resolves its actor
@@ -47,16 +47,16 @@ export function StoreShell({ claims, children }: { claims: Claims; children: Rea
   const [terminal, setTerminal] = useState<Terminal | null>(() => readTerminal(storage, storeId));
 
   if (!terminal) return <TerminalSetup storeId={storeId} onNamed={setTerminal} />;
-  return <StaffLayer storeId={storeId} terminal={terminal}>{children}</StaffLayer>;
+  return <StaffLayer storeId={storeId} sessionKey={storeSessionKey(claims)} terminal={terminal}>{children}</StaffLayer>;
 }
 
-function StaffLayer({ storeId, terminal, children }: { storeId: string; terminal: Terminal; children: ReactNode }) {
+function StaffLayer({ storeId, sessionKey, terminal, children }: { storeId: string; sessionKey: string; terminal: Terminal; children: ReactNode }) {
   const { wax, auth, reader } = useDeps();
   const router = useRouter();
   const sessions = useStaffSessions();
   // Held above the route groups (staff-sessions.tsx): this layout unmounting is
   // a move between screens, not the end of the staff session.
-  const session = useMemo(() => sessions.forStore(storeId), [sessions, storeId]);
+  const session = useMemo(() => sessions.forStore(sessionKey), [sessions, sessionKey]);
   const snap = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   const [pending, setPending] = useState<Pending | null>(null);
   const pendingRef = useRef<Pending | null>(null);

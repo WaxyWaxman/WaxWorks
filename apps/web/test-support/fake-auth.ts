@@ -18,7 +18,7 @@ export interface FakeAuth extends AuthPort {
 }
 
 export function claims(partial: Partial<Claims>): Claims {
-  return { principal: null, org_id: null, store_id: null, user_id: null, sub: null, ...partial };
+  return { principal: null, org_id: null, store_id: null, user_id: null, sub: null, session_id: null, ...partial };
 }
 
 export function createFakeAuth(initial: Claims | null = null): FakeAuth {
