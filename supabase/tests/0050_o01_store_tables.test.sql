@@ -112,8 +112,13 @@ select throws_ok($$insert into public.stores (org_id, trading_name, position)
 select lives_ok($$insert into public.stores (id, org_id, trading_name, position)
                   values ('00000000-0000-0000-0001-0000000000b2', '00000000-0000-0000-0000-00000000000b', 'B Two', 2)$$,
   'A-142 - position 2 in Organization B beside position 1 in A and B: positions are per Organization');
-select ok((select count(distinct store_number) = 3 and min(store_number) >= 1000001 from public.stores),
+-- M1 seed (row 13): the seeded Store stands beside this fixture's; the fixture's
+-- three are counted by their Organizations, and no two Stores of the table share one.
+select ok((select count(distinct store_number) = 3 and min(store_number) >= 1000001 from public.stores
+            where org_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b')),
   'A-142 - each Store written took its own store_number from the sequence');
+select ok((select count(distinct store_number) = count(*) from public.stores),
+  'A-142 - and none repeats a Store ID already taken, the seeded Store''s included');
 -- A-142's verify-in-build (c): an update to DEFAULT re-mints a generated always identity.
 create temp table remint as select store_number as before from public.stores where id = '00000000-0000-0000-0001-0000000000b2';
 update public.stores set store_number = default where id = '00000000-0000-0000-0001-0000000000b2';

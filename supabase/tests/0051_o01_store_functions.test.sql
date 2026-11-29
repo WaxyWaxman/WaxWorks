@@ -21,11 +21,22 @@ create function pg_temp.pin_hash(p_pin text) returns text language sql as $$
   select encode(extensions.hmac(p_pin, (select decrypted_secret from vault.decrypted_secrets where name = 'pin_pepper'), 'sha256'), 'hex')
 $$;
 
--- ── A fresh database's Store ID (A-142: the sequence starts at 1000001). Earlier
---    test files drew numbers from the global sequence and rolled their rows back
---    (a sequence is not transactional), so this file restarts it inside its own
---    transaction — a fresh database's state — before any Store of its own exists.
-alter table public.stores alter column store_number restart with 1000001;
+-- ── The next Store ID (A-142: one global sequence from 1000001). Earlier test
+--    files drew numbers from the global sequence and rolled their rows back (a
+--    sequence is not transactional), so this file restarts it inside its own
+--    transaction, before any Store of its own exists, at the number after the
+--    highest Store ID the database holds — 1000001 on a database with no Store,
+--    1000002 beside the M1 seed's Store, which took 1000001 (the seed order's
+--    rows 13 and 14; supabase/tests/0060_seed.test.sql holds that 1000001).
+--    pg_temp.sn(k) is the k-th Store ID this file mints.
+create temp table store_number_base as
+  select coalesce(max(store_number), 1000000) + 1 as n from public.stores;
+do $$ begin
+  execute format('alter table public.stores alter column store_number restart with %s', (select n from store_number_base));
+end $$;
+create function pg_temp.sn(k int) returns int language sql stable as $$
+  select n + k - 1 from store_number_base
+$$;
 
 -- ── Fixture. Organizations and people written by hand stand in for
 --    organization_create and user_add (other orders' functions, tested there). ──
@@ -208,13 +219,13 @@ select is(current_setting('request.jwt.claims')::jsonb ? 'store_id', false, 'E-0
 insert into ids select 'c_first', null, pg_temp.create_('  Spin City Main  ', 'main@c.test');
 reset role;
 update ids set id = (out ->> 'store_id')::uuid where k = 'c_first';
-select is(pg_temp.out('c_first') ->> 'store_number', '1000001',
-  'A-142 - the first Store of a fresh database takes Store ID 1000001');
+select is(pg_temp.out('c_first') ->> 'store_number', pg_temp.sn(1)::text,
+  'A-142 - the first Store this file creates takes the sequence''s next Store ID (1000001 on a database with no Store)');
 select is((pg_temp.out('c_first') ->> 'position')::int, 1, 'O-01 d2 - and position 1 in its Organization');
 select is((select array[trading_name, store_account_email] from public.stores where id = pg_temp.id('c_first')),
   array['Spin City Main', 'main@c.test'], 'O-01 d2 - the Store holds the trading name trimmed and the store account email');
 select is((select row(active, auth_user_id is null, store_number, position)::text from public.stores where id = pg_temp.id('c_first')),
-  row(true, true, 1000001, 1)::text, 'O-01 d2, A-87 - active, no store account linked yet (the Server Action''s, A-91), store_number 1000001, position 1');
+  row(true, true, pg_temp.sn(1), 1)::text, 'O-01 d2, A-87 - active, no store account linked yet (the Server Action''s, A-91), the next store_number, position 1');
 -- Row 10: the return parses as StoreCreateOutput (store_create.ts:18-32).
 select is((select array_agg(k order by k) from jsonb_object_keys(pg_temp.out('c_first')) k),
   array['position', 'settings', 'store_id', 'store_number'], 'O-01 d2 - the return carries store_id, store_number, position and settings, as StoreCreateOutput types it');
@@ -238,7 +249,7 @@ select pg_temp.desk(pg_temp.u('d1'));
 insert into ids select 'd_first', null, pg_temp.create_('Dot Discs', 'discs@d.test');
 reset role;
 update ids set id = (out ->> 'store_id')::uuid where k = 'd_first';
-select is(array[pg_temp.out('d_first') ->> 'store_number', pg_temp.out('d_first') ->> 'position'], array['1000002', '1'],
+select is(array[pg_temp.out('d_first') ->> 'store_number', pg_temp.out('d_first') ->> 'position'], array[pg_temp.sn(2)::text, '1'],
   'A-142 - a second Organization''s first Store takes the next Store ID (one global sequence) and position 1 (per Organization)');
 
 -- Cy's second and third: positions 2 and 3; E-01 d43 — his pick moves each time.
@@ -254,8 +265,8 @@ reset role;
 update ids set id = (out ->> 'store_id')::uuid where k = 'c_third';
 select is(array[(pg_temp.out('c_second') ->> 'position')::int, (pg_temp.out('c_third') ->> 'position')::int], array[2, 3],
   'A-142 - a third Store of the first Organization takes position 3 after its second: the Organization''s highest plus one');
-select is((pg_temp.out('c_third') ->> 'store_number')::int, 1000004,
-  'A-142 - (and Store ID 1000004: the sequence is global, so Org D''s Store took 1000002 between them)');
+select is((pg_temp.out('c_third') ->> 'store_number')::int, pg_temp.sn(4),
+  'A-142 - (and the fourth Store ID this file mints: the sequence is global, so Org D''s Store took the second between them)');
 
 -- ── The till fixture: Org A with Store A1, Org B with Store B1 (written by hand) ──
 --   01 E 'EE' Eve Employee   A1                 no email
