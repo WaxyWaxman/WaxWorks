@@ -75,7 +75,7 @@ export function UsersArea({ actions }: { actions: PeopleActions }) {
   const byStores = useMemo(() => people?.find((p) => p.user_id === by.user_id)?.store_ids ?? [], [people, by.user_id]);
   const storeName = useCallback((id: string) => stores.find((s) => s.store_id === id)?.trading_name ?? "another Store", [stores]);
 
-  // M-04 d30: a store's till shows that Store's people; a Manager their own Stores'; an Owner everyone.
+  // M-04 d65: a store session lists the people assigned to that Store; M-04 d30: a Manager their own Stores'; an Owner everyone.
   const visible = useMemo(() => (people ?? [])
     .filter((p) => (shell.kind === "store" ? p.store_ids.includes(shell.storeId) : isOwner || p.store_ids.some((s) => byStores.includes(s))))
     .sort((a, b) => a.display_name.localeCompare(b.display_name)), [people, shell, isOwner, byStores]);
@@ -346,7 +346,7 @@ function PersonRow({ p, ctx }: { p: Person; ctx: RowContext }) {
     // Finding 15: Auth's recovery answers success for an address it does not
     // hold, so on a row with no Auth user a "sent" would be false. Nothing goes.
     if (!p.linked) {
-      setMessage({ kind: "status", text: `${p.display_name} has not accepted an invite yet, so there is nothing to reset. Use Re-send invite.` });
+      setMessage({ kind: "status", text: `No invite has gone to ${p.display_name} yet, so there is nothing to reset. Use Re-send invite.` });
       return;
     }
     void run("sendReset", async (h) => {
@@ -358,7 +358,7 @@ function PersonRow({ p, ctx }: { p: Person; ctx: RowContext }) {
 
   const reinvite = () => void run("resendInvite", async (h) => {
     const r = await ctx.actions.resendInvite({ ...h, p_user_id: p.user_id });
-    return r.ok ? resendText(r.invite) : r.refusal;
+    return r.ok ? resendText(r.invite, p.display_name, p.linked) : r.refusal;
   });
 
   return (

@@ -136,7 +136,7 @@ describe("S-01 d2 with S-01 d5 and A-91 — Create Organization: three fields; o
 
   it("A-91 — Auth already holds the address: said without calling a person an account (lexicon, User)", async () => {
     const { user, actions } = openAdmin(sysClaims);
-    actions.auth.users.set("pat@wx.test", "elsewhere");
+    actions.auth.hold("pat@wx.test", "elsewhere", "confirmed");
     await screen.findByRole("heading", { name: "Create Organization" });
     await fillOrg(user, { name: "Spin City", owner: "Pat Owner", email: "pat@wx.test" });
     await user.click(screen.getByRole("button", { name: "Create Organization" }));
@@ -145,7 +145,7 @@ describe("S-01 d2 with S-01 d5 and A-91 — Create Organization: three fields; o
     expect(status.textContent).not.toMatch(/account/);
   });
 
-  it("A-91 not all-or-nothing — the action rejecting: could not confirm", async () => {
+  it("A-91 not all-or-nothing — the action rejecting: could not confirm, do not try again, and the form clears (finding 46)", async () => {
     const fake = sysFake();
     const rec = recording(fake);
     renderWith(makeDeps({ wax: rec.client, auth: createFakeAuth(sysClaims), reader: stubReader() }), (
@@ -155,6 +155,9 @@ describe("S-01 d2 with S-01 d5 and A-91 — Create Organization: three fields; o
     await screen.findByRole("heading", { name: "Create Organization" });
     await fillOrg(user, { name: "Spin City", owner: "Pat Owner", email: "pat@wx.test" });
     await user.click(screen.getByRole("button", { name: "Create Organization" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Could not confirm — check the list before trying again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not confirm. Do not try again: ask a project owner to check whether the Organization was created.");
+    expect(screen.queryByDisplayValue("Spin City")).toBeNull();
+    expect(screen.queryByDisplayValue("Pat Owner")).toBeNull();
+    expect(screen.queryByDisplayValue("pat@wx.test")).toBeNull();
   });
 });

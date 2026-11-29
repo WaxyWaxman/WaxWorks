@@ -11,10 +11,10 @@
 // the step and the error class — never the link, a code, a password, a PIN or
 // an address (A-93).
 //
-// A-169: a write-back that refuses or fails after this action created or
-// invited an Auth user deletes that Auth user under the service role, so no
-// orphan holds the address and the row stays re-sendable (or, for a Store,
-// the reset creates its account, O-01 d15).
+// A-169 (as revised 2026-11-29): an action deletes only an Auth user it has
+// just created and no row holds — a store account whose first write-back is
+// refused. After an invite nothing is deleted; a write-back failing with no
+// refusal is retried once, then logged and answered failed.
 //
 // Results are plain data: a Server Action's thrown error does not reach the
 // browser intact, so a refusal is returned as its key and detail (conventions
@@ -24,7 +24,7 @@ import {
   type OrganizationCreateInput, type StoreAccountResetInput, type StoreCreateInput, type UserAddInput, type UserInviteResendInput,
   type UserResetRequestInput, type WaxClient,
 } from "@waxworks/contracts";
-import type { ActionLog, AdminResult, AuthAdminPort } from "@/lib/auth/admin-port";
+import type { ActionLog, AuthAdminPort } from "@/lib/auth/admin-port";
 import { keyedRefusal, type KeyedRefusal } from "@/lib/wax/refusal";
 
 export interface ActionDeps {
@@ -42,12 +42,16 @@ export type Refused = { ok: false; refusal: Refusal };
 
 /**
  * What became of an invite after the function committed (A-91's accepted
- * consequence): `failed` — no usable link went and the row is re-sendable
- * (A-169 included); `unusable` — Auth already holds the address.
+ * consequence): `failed` — no usable link went and the row is re-sendable;
+ * `unusable` — Auth already holds the address, confirmed, or for another row.
  */
 export type Sent = "sent" | "failed" | "unusable";
 
-/** What became of a store account: as Sent, and for a reset `not_signed_out` — the password changed, the sign-out did not happen (A-168 (a)). */
+/**
+ * What became of a store account: created, or as Sent. A reset's own answers,
+ * `reset` and `not_signed_out` (the password changed, the sign-out did not,
+ * A-168 (a)), sit on `resetStoreAccount`'s return type.
+ */
 export type StoreAccount = "created" | "failed" | "unusable";
 
 /** Auth already holds the address (O-01 d14; the open question of one email in two Organizations). */
@@ -62,45 +66,80 @@ async function attempt<T>(call: () => Promise<T>): Promise<{ ok: true; value: T 
 }
 
 /**
- * The write-back (A-114). On a refusal or a failure the Auth user just made is
- * deleted (A-169); each failure is logged by act, step and class.
+ * What the write-back answered: linked; refused with a contract's refusal key
+ * (`class` is key or key/detail); or failed with none (transport, a lost
+ * response) on both tries.
  */
-async function linkOrDelete(d: ActionDeps, act: string, kind: "user" | "store", rowId: string, authUserId: string): Promise<boolean> {
-  try {
-    await auth_user_link(d.service, { p_kind: kind, p_row_id: rowId, p_auth_user_id: authUserId });
-    return true;
-  } catch (e) {
-    const key = e instanceof ContractError ? (e.detail ? `${e.key}/${e.detail}` : e.key) : "rpc_failed";
-    d.log.failed({ act, step: "link", error_class: key });
-    const gone = await d.auth.deleteUser(authUserId);
-    if (!gone.ok) d.log.failed({ act, step: "cleanup", error_class: gone.errorClass });
-    return false;
+type Link = { ok: true } | { ok: false; refused: true; class: string; retried: boolean } | { ok: false; refused: false };
+
+/**
+ * The write-back (A-114), tried once more when it fails with no refusal key
+ * (A-169 (3)): the first call may have committed with its answer lost, so the
+ * retry's answer is reported with `retried` set and the caller deletes nothing.
+ */
+async function link(d: ActionDeps, kind: "user" | "store", rowId: string, authUserId: string): Promise<Link> {
+  for (const retried of [false, true]) {
+    try {
+      await auth_user_link(d.service, { p_kind: kind, p_row_id: rowId, p_auth_user_id: authUserId });
+      return { ok: true };
+    } catch (e) {
+      const r = keyedRefusal(e);
+      if (r.key !== "rpc_failed") {
+        const detail = e instanceof ContractError ? e.detail : undefined;
+        return { ok: false, refused: true, class: detail ? `${r.key}/${detail}` : r.key, retried };
+      }
+    }
   }
+  return { ok: false, refused: false };
 }
 
-/** An Auth call that makes an Auth user, then the write-back: the shared tail of every create and invite path. */
-async function makeAndLink(
-  d: ActionDeps, act: string, kind: "user" | "store", rowId: string,
-  make: () => Promise<AdminResult<{ authUserId: string }>>,
-): Promise<"linked" | "failed" | "unusable"> {
-  const r = await make();
-  if (!r.ok) {
-    d.log.failed({ act, step: "auth", error_class: r.errorClass });
-    return r.errorClass === EMAIL_EXISTS ? "unusable" : "failed";
-  }
-  return (await linkOrDelete(d, act, kind, rowId, r.authUserId)) ? "linked" : "failed";
+/** Auth's refusal of the make step, logged by class: `unusable` where Auth already holds a confirmed address. */
+function authRefused(d: ActionDeps, act: string, errorClass: string): "failed" | "unusable" {
+  d.log.failed({ act, step: "auth", error_class: errorClass });
+  return errorClass === EMAIL_EXISTS ? "unusable" : "failed";
 }
 
-/** A person's invite: Supabase's invite to a new Auth user, linked to the row. */
+/**
+ * A person's invite, then the write-back. A-169 (1): nothing is ever deleted
+ * here — an invite to an address whose Auth user exists unconfirmed returns
+ * that user's id. `linked` means it is already the row's and the invite went to
+ * it (sent); `auth_user_in_use` means another row holds it (unusable). The
+ * contract returns no id with `linked`, so it is taken as the row's own without
+ * comparing (A-169's accepted consequence).
+ */
 async function inviteAndLink(d: ActionDeps, act: string, rowId: string, email: string): Promise<Sent> {
-  const r = await makeAndLink(d, act, "user", rowId, () => d.auth.invite(email));
-  return r === "linked" ? "sent" : r;
+  const made = await d.auth.invite(email);
+  if (!made.ok) return authRefused(d, act, made.errorClass);
+  const l = await link(d, "user", rowId, made.authUserId);
+  if (l.ok) return "sent";
+  if (!l.refused) {
+    d.log.failed({ act, step: "link", error_class: "rpc_failed" });
+    return "failed";
+  }
+  if (l.class === "invalid_state/linked") return "sent";
+  d.log.failed({ act, step: "link", error_class: l.class });
+  return l.class === "invalid_state/auth_user_in_use" ? "unusable" : "failed";
 }
 
-/** A store account: the Auth user with the password the Owner typed, linked to the Store (O-01 d3, d15). */
+/**
+ * A store account: the Auth user with the password the Owner typed, then the
+ * write-back (O-01 d3, d15). A-169 (2): createUser refuses an address Auth
+ * holds, so the id is new and no row holds it — on a refusal of the first
+ * write-back it is deleted. A-169 (3): after a write-back that failed with no
+ * refusal, nothing is deleted, whatever the retry answers; an orphan is the
+ * runbook's.
+ */
 async function createAndLinkStore(d: ActionDeps, act: string, storeId: string, email: string, password: string): Promise<StoreAccount> {
-  const r = await makeAndLink(d, act, "store", storeId, () => d.auth.createUser(email, password));
-  return r === "linked" ? "created" : r;
+  const made = await d.auth.createUser(email, password);
+  if (!made.ok) return authRefused(d, act, made.errorClass);
+  const l = await link(d, "store", storeId, made.authUserId);
+  if (l.ok) return "created";
+  d.log.failed({ act, step: "link", error_class: l.refused ? l.class : "rpc_failed" });
+  if (l.refused && !l.retried) {
+    const gone = await d.auth.deleteUser(made.authUserId);
+    if (!gone.ok) d.log.failed({ act, step: "cleanup", error_class: gone.errorClass });
+  }
+  return "failed";
 }
 
 // ── M-04: people ─────────────────────────────────────────────────────────────

@@ -30,10 +30,23 @@ export function answerOrRelock(
   return endsCrossing(r) && crossing.relock(`${text} Cross the manager-only line again.`) ? null : text;
 }
 
-/** What a Re-send invite came to (A-114, A-169; `unusable` is sr-talbot's interim answer). */
-export function resendText(invite: Sent): { kind: "status" | "alert"; text: string } {
+/**
+ * A rejected Create Organization (finding 46): `(admin)` has no list to check
+ * at M1, and a retry would make a second Organization, so the advice is not to.
+ */
+export const UNCONFIRMED_ORGANIZATION = "Could not confirm. Do not try again: ask a project owner to check whether the Organization was created.";
+
+/**
+ * What a Re-send invite came to (A-114, A-169; `unusable` sends nothing else,
+ * sr-talbot's interim answer, recorded in plan.md). On a linked row `unusable`
+ * means Auth holds the address confirmed — the invite was accepted, no passkey
+ * enrolled — so the answer points at Send reset (finding 53).
+ */
+export function resendText(invite: Sent, subject = "This person", linked = false): { kind: "status" | "alert"; text: string } {
   if (invite === "sent") return { kind: "status", text: "The invite was sent again." };
-  if (invite === "unusable") return { kind: "alert", text: "That email address cannot be used for an invite." };
+  if (invite === "unusable") {
+    return { kind: "alert", text: linked ? `${subject} has already accepted an invite, so another cannot be sent. Use Send reset instead.` : "That email address cannot be used for an invite." };
+  }
   return { kind: "alert", text: "The invite email did not go. Try again." };
 }
 
@@ -76,7 +89,12 @@ export function wording(act: Act, r: Refusal | null, subject = "This person", se
     case "pin_required":
       // M-04 d62: at Set PIN the refusal means the same digits a Manager set.
       if (act === "setPin") return "Choose a different PIN.";
-      if (act === "assign") return "They need a PIN before they hold a Store. Set their PIN first.";
+      // M-04 d51: a till offers no Set PIN, so there the advice is a personal session.
+      if (act === "assign") {
+        return session === "store"
+          ? "They need a PIN before they hold a Store. A PIN is set on a personal session: sign in as yourself on a phone or laptop."
+          : "They need a PIN before they hold a Store. Set their PIN first.";
+      }
       return "A Manager, or an Owner with a Store, needs a PIN.";
     case "email_required":
       return "A Manager or an Owner needs an email address: the invite goes there.";

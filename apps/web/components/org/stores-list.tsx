@@ -13,7 +13,9 @@
 //
 // The reset (O-01 d3): a typed new password; the Server Action calls
 // store_account_reset, then sets the password and signs every session of the
-// store account out — every terminal of that Store at once (E-01 d24).
+// store account out (A-168 (a)). Until A-168 (b) lands a terminal already
+// holding an access token keeps working for up to an hour, so no text says
+// "at once" (finding 52).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { StoreAccountResetInput } from "@waxworks/contracts";
@@ -104,7 +106,7 @@ function StoreRow({ store, actions, reload }: { store: StoreIdentity; actions: S
       }
       setOpen(false);
       setMessage(
-        r.account === "reset" ? { kind: "status", text: `The store account password is changed, and every terminal of ${store.trading_name} is signed out.` }
+        r.account === "reset" ? { kind: "status", text: "Password changed. Terminals can no longer sign in; any still open stop within the hour." }
           : r.account === "not_signed_out" ? { kind: "alert", text: `The store account password is changed, but the terminals of ${store.trading_name} were not signed out. Reset again.` }
           : r.account === "created" ? { kind: "status", text: "The store account was created." }
           : r.account === "unusable" ? { kind: "alert", text: "That store account email cannot be used. Ask WaxWorks to correct it." }
@@ -133,7 +135,7 @@ function StoreRow({ store, actions, reload }: { store: StoreIdentity; actions: S
       {!open && <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setOpen(true)}>Reset store account</Button>}
       {open && (
         <form className="flex flex-col gap-2" onSubmit={(e) => void submit(e)}>
-          <p>Every terminal of {store.trading_name} is signed out at once.</p>
+          <p>Terminals of {store.trading_name} can no longer sign in after a reset; any still open stop within the hour.</p>
           <label className="flex flex-col gap-1">
             <span>New store account password</span>
             <input className="rounded-md border px-3 py-2" type="password" value={password} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} />

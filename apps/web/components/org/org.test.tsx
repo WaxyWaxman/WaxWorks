@@ -127,7 +127,7 @@ describe("O-01 d14 as amended by O-01 d18, with O-01 d15 — the p_store_account
   it("O-01 d14 — Auth already holds the address: the Store exists with no store account, and the screen says so and names the remedy (O-01 d17)", async () => {
     const w = await makeWorld();
     const { user, actions } = open(w, ownerAt(w, w.storeA), personShell(olive(w), w.storeA), "create");
-    actions.auth.users.set("c@wx.test", "elsewhere");
+    actions.auth.hold("c@wx.test", "elsewhere", "confirmed");
     await fillStore(user, { name: "Warm Wax", email: "c@wx.test", password: "pw-123456" });
     await user.click(screen.getByRole("button", { name: "Create Store" }));
     expect(await screen.findByText("Warm Wax exists, but that email cannot be its store account. Ask WaxWorks to correct the store account email; then reset the store account to create it.")).toBeTruthy();
@@ -146,17 +146,18 @@ describe("O-01 d14 as amended by O-01 d18, with O-01 d15 — the p_store_account
 });
 
 describe("O-01 d3 and O-01 d6 — the reset: a typed new password, store_account_reset, then the password update and every session signed out (O-01-T3, E-01-T21)", () => {
-  it("O-01 d6 — the Stores list carries the reset; a linked account is reset and every terminal signed out; the field is cleared", async () => {
+  it("O-01 d6 with A-168 (until (b) lands) — the Stores list carries the reset; a linked account is reset, the text says the hour, never at once; the field is cleared", async () => {
     const w = await makeWorld();
     const { user, actions } = open(w, ownerAt(w, w.storeA), personShell(olive(w), w.storeA), "list");
     await actions.stores.reset({ p_actor_user_id: w.owner, p_actor_initials: null, p_terminal_id: null, p_manager_pin: null, p_store_id: w.storeA, password: "first-pass" });
     actions.auth.calls.length = 0;
     const a = await screen.findByRole("region", { name: "Hot Wax" });
     await user.click(within(a).getByRole("button", { name: "Reset store account" }));
-    expect(within(a).getByText("Every terminal of Hot Wax is signed out at once.")).toBeTruthy();
+    expect(within(a).getByText("Terminals of Hot Wax can no longer sign in after a reset; any still open stop within the hour.")).toBeTruthy();
+    expect(within(a).queryByText(/at once/)).toBeNull();
     await user.type(within(a).getByLabelText("New store account password"), "second-pass");
     await user.click(within(a).getByRole("button", { name: "Reset" }));
-    expect(await within(a).findByText("The store account password is changed, and every terminal of Hot Wax is signed out.")).toBeTruthy();
+    expect(await within(a).findByText("Password changed. Terminals can no longer sign in; any still open stop within the hour.")).toBeTruthy();
     expect(actions.auth.methods()).toEqual(["setPassword", "signOutEverywhere"]);
     expect(within(a).queryByDisplayValue("second-pass")).toBeNull();
     expect(JSON.stringify(actions.log.events)).not.toContain("second-pass");

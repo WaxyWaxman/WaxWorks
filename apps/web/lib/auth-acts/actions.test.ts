@@ -83,7 +83,7 @@ describe("A-91 — a function that commits and an Auth call that fails leaves a 
   it("A-91 — Auth already holds the address: the person exists unlinked and the screen is told the email cannot be used", async () => {
     const w = await makeWorld();
     const auth = createFakeAuthAdmin();
-    auth.users.set("nia@wx.test", "elsewhere");
+    auth.hold("nia@wx.test", "elsewhere", "confirmed");
     const { d } = deps(w.ownerClient, w.fake, auth);
     const r = await addPerson(d, addManager(w));
     expect(r).toEqual({ ok: true, user_id: expect.any(String), invite: "unusable" });
@@ -130,7 +130,7 @@ describe("A-114 with M-04 d43 — user_invite_resend O: an Owner re-sends the in
   it("A-114 (sr-talbot's interim, 2026-11-29) — Auth already holds the address: Re-send answers unusable and sends nothing else — no re-enrolment link to whoever holds it", async () => {
     const w = await makeWorld();
     const auth = createFakeAuthAdmin();
-    auth.users.set("mm@wx.test", "already");
+    auth.hold("mm@wx.test", "already", "confirmed");
     const { d, log } = deps(w.ownerClient, w.fake, auth);
     const r = await resendInvite(d, { ...personal(w.owner), p_user_id: w.people.MM });
     expect(r).toEqual({ ok: true, invite: "unusable" });
@@ -190,7 +190,7 @@ describe("O-01 d14 as amended by O-01 d18, with O-01 d15 — an address held ins
   it("O-01 d14 — Auth already holds the address: the Store exists with no store account, and the action says so", async () => {
     const w = await makeWorld();
     const auth = createFakeAuthAdmin();
-    auth.users.set("c@wx.test", "elsewhere");
+    auth.hold("c@wx.test", "elsewhere", "confirmed");
     const { d, log } = deps(w.ownerClient, w.fake, auth);
     const r = await createStore(d, { ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
     expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "unusable" });
@@ -262,44 +262,73 @@ describe("O-01 d3 with A-168 (a) — the kill switch: the password changed but t
   });
 });
 
-describe("A-169 — when auth_user_link refuses or fails after the action created or invited an Auth user, the action deletes that Auth user and logs act, step and class only", () => {
+describe("A-169 (revised 2026-11-29) — a Server Action deletes only an Auth user it has just created and no row holds; after an invite nothing is deleted; a lost write-back is retried once", () => {
   const HELD = "00000000-0000-4000-8000-0000000000b1";
   /** MM already holds HELD, so a write-back of HELD to anyone else is refused auth_user_in_use. */
   async function heldWorld() {
     const w = await makeWorld();
     await w.fake.withSession(SERVICE).rpc("auth_user_link", { p_kind: "user", p_row_id: w.people.MM, p_auth_user_id: HELD, p_request_id: crypto.randomUUID() });
-    const auth = createFakeAuthAdmin();
-    auth.mintAs = HELD;
-    return { w, auth };
+    return { w, auth: createFakeAuthAdmin() };
   }
 
-  it("A-169 — Add: the invite went, the write-back refused; the Auth user is deleted, the person is unlinked and re-sendable (failed)", async () => {
+  /** The service role, with auth_user_link failing with no refusal key: `before` throws first; `after` commits, then the answer is lost. */
+  function flaky(service: WaxClient, failures: number, mode: "before" | "after") {
+    let n = 0;
+    const client: WaxClient = {
+      rpc: async (fn, args) => {
+        if (fn !== "auth_user_link" || ++n > failures) return service.rpc(fn, args);
+        if (mode === "after") await service.rpc(fn, args);
+        throw new TypeError("fetch failed");
+      },
+    };
+    return { client, linkCalls: () => n };
+  }
+
+  it("A-169 (1) — Re-send on a linked, unenrolled row (row 22's main case): the invite returns the row's own Auth user, the write-back answers linked; sent, nothing deleted", async () => {
+    const w = await makeWorld();
+    const { d, auth, log } = deps(w.ownerClient, w.fake);
+    expect(await resendInvite(d, { ...personal(w.owner), p_user_id: w.people.MM })).toEqual({ ok: true, invite: "sent" });
+    const own = w.fake.inspect().users.find((u) => u.user_id === w.people.MM)!.auth_user_id;
+    expect(own).not.toBeNull();
+    const r = await resendInvite(d, { ...personal(w.owner), p_user_id: w.people.MM });
+    expect(r).toEqual({ ok: true, invite: "sent" });
+    expect(auth.methods()).toEqual(["invite", "invite"]);
+    expect(auth.users.get("mm@wx.test")).toBe(own);
+    expect(w.fake.inspect().users.find((u) => u.user_id === w.people.MM)!.auth_user_id).toBe(own);
+    expect(log.events).toEqual([]);
+  });
+
+  it("A-169 (1) — Add of an address another row's person holds, unconfirmed: the invite returns their id, the write-back refuses auth_user_in_use; unusable, nothing deleted", async () => {
     const { w, auth } = await heldWorld();
+    auth.hold("nia@wx.test", HELD, "unconfirmed");
     const { d, log } = deps(w.ownerClient, w.fake, auth);
     const r = await addPerson(d, addManager(w));
-    expect(r).toEqual({ ok: true, user_id: expect.any(String), invite: "failed" });
-    expect(auth.calls.map((c) => [c.method, c.args[0]])).toEqual([["invite", "nia@wx.test"], ["deleteUser", HELD]]);
+    expect(r).toEqual({ ok: true, user_id: expect.any(String), invite: "unusable" });
+    expect(auth.methods()).toEqual(["invite"]);
+    expect(auth.users.get("nia@wx.test")).toBe(HELD);
     expect(w.fake.inspect().users.find((u) => u.display_name === "Nia New")!.auth_user_id).toBeNull();
     expect(log.events).toEqual([{ act: "user_add", step: "link", error_class: "invalid_state/auth_user_in_use" }]);
     expect(leaks(log.events, "nia@wx.test", HELD)).toEqual([]);
   });
 
-  it("A-169 — Re-send invite: the same, failed", async () => {
-    const { w, auth } = await heldWorld();
-    // Nia is added while the mail is down: unlinked, as A-91 leaves her.
-    const down = createFakeAuthAdmin();
-    down.failing.invite = "smtp_unavailable";
-    const added = await addPerson(deps(w.ownerClient, w.fake, down).d, addManager(w));
-    const nia = (added as { user_id: string }).user_id;
-    const { d } = deps(w.ownerClient, w.fake, auth);
-    const r = await resendInvite(d, { ...personal(w.owner), p_user_id: nia });
-    expect(r).toEqual({ ok: true, invite: "failed" });
-    expect(auth.methods()).toEqual(["invite", "deleteUser"]);
+  it("A-169 (1) — Create Organization whose first Owner's address is a System Administrator's unconfirmed Auth user: unusable, nothing deleted", async () => {
+    const SYS2 = "00000000-0000-4000-8000-0000000000ab";
+    const fake = createFakeClient({
+      session: { principal: "sysadmin", org_id: null, store_id: null, user_id: null, terminal_id: null, auth_uid: SYS2 },
+      sysadmins: [{ auth_user_id: SYS2, name: "Sys Admin" }],
+    });
+    const auth = createFakeAuthAdmin();
+    auth.hold("pat@wx.test", SYS2, "unconfirmed");
+    const { d } = deps(fake, fake, auth);
+    const r = await createOrganization(d, { p_actor_user_id: SYS2, p_name: "Spin City", p_owner_name: "Pat Owner", p_owner_email: "pat@wx.test" });
+    expect(r).toEqual({ ok: true, org_id: expect.any(String), owner_user_id: expect.any(String), invite: "unusable" });
+    expect(auth.methods()).toEqual(["invite"]);
+    expect(auth.users.get("pat@wx.test")).toBe(SYS2);
   });
 
-  it("A-169 — Create Store: the store account created, the write-back refused; deleted, the Store has no store account (failed)", async () => {
+  it("A-169 (2) — Create Store: the store account created, the write-back refused; deleted, the Store has no store account (failed)", async () => {
     const { w, auth } = await heldWorld();
-    w.fake.inspect();
+    auth.mintAs = HELD;
     const { d, log } = deps(w.ownerClient, w.fake, auth);
     const r = await createStore(d, { ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
     expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "failed" });
@@ -308,41 +337,84 @@ describe("A-169 — when auth_user_link refuses or fails after the action create
     expect(log.events).toEqual([{ act: "store_create", step: "link", error_class: "invalid_state/auth_user_in_use" }]);
   });
 
-  it("A-169 — the reset on a Store with no store account: the same, failed", async () => {
+  it("A-169 (2) — the reset on a Store with no store account: the same, failed", async () => {
     const { w, auth } = await heldWorld();
+    auth.mintAs = HELD;
     const { d } = deps(w.ownerClient, w.fake, auth);
     const r = await resetStoreAccount(d, { ...personal(w.owner), p_manager_pin: null, p_store_id: w.storeA, password: "n3w-pass" });
     expect(r).toEqual({ ok: true, account: "failed" });
     expect(auth.methods()).toEqual(["createUser", "deleteUser"]);
   });
 
-  it("A-169 — the deletion failing too is logged as its own step, by class", async () => {
+  it("A-169 (2) — the deletion failing too is logged as its own step, by class", async () => {
     const { w, auth } = await heldWorld();
+    auth.mintAs = HELD;
     auth.failing.deleteUser = "user_not_found";
     const { d, log } = deps(w.ownerClient, w.fake, auth);
-    const r = await addPerson(d, addManager(w));
-    expect(r).toEqual({ ok: true, user_id: expect.any(String), invite: "failed" });
+    const r = await createStore(d, { ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
+    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "failed" });
     expect(log.events).toEqual([
-      { act: "user_add", step: "link", error_class: "invalid_state/auth_user_in_use" },
-      { act: "user_add", step: "cleanup", error_class: "user_not_found" },
+      { act: "store_create", step: "link", error_class: "invalid_state/auth_user_in_use" },
+      { act: "store_create", step: "cleanup", error_class: "user_not_found" },
     ]);
+  });
+
+  it("A-169 (3) — the write-back fails once with no refusal: retried, linked, sent", async () => {
+    const w = await makeWorld();
+    const { d, auth, log } = deps(w.ownerClient, w.fake);
+    const f = flaky(d.service, 1, "before");
+    const r = await addPerson({ ...d, service: f.client }, addManager(w));
+    expect(r).toEqual({ ok: true, user_id: expect.any(String), invite: "sent" });
+    expect(f.linkCalls()).toBe(2);
+    expect(auth.methods()).toEqual(["invite"]);
+    expect(w.fake.inspect().users.find((u) => u.display_name === "Nia New")!.auth_user_id).toBe(auth.users.get("nia@wx.test"));
+    expect(log.events).toEqual([]);
+  });
+
+  it("A-169 (3) — the write-back fails twice with no refusal: nothing deleted, the class logged, failed", async () => {
+    const w = await makeWorld();
+    const { d, auth, log } = deps(w.ownerClient, w.fake);
+    const f = flaky(d.service, 2, "before");
+    const r = await addPerson({ ...d, service: f.client }, addManager(w));
+    expect(r).toEqual({ ok: true, user_id: expect.any(String), invite: "failed" });
+    expect(f.linkCalls()).toBe(2);
+    expect(auth.methods()).toEqual(["invite"]);
+    expect(log.events).toEqual([{ act: "user_add", step: "link", error_class: "rpc_failed" }]);
+  });
+
+  it("A-169 (3) — a store account whose write-back failed twice with no refusal is not deleted: failed, for the runbook", async () => {
+    const w = await makeWorld();
+    const { d, auth, log } = deps(w.ownerClient, w.fake);
+    const f = flaky(d.service, 2, "before");
+    const r = await createStore({ ...d, service: f.client }, { ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
+    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "failed" });
+    expect(auth.methods()).toEqual(["createUser"]);
+    expect(log.events).toEqual([{ act: "store_create", step: "link", error_class: "rpc_failed" }]);
+  });
+
+  it("A-169 (3) — the write-back committed but its answer was lost: the retry answers linked; the invite is sent and nothing deleted", async () => {
+    const w = await makeWorld();
+    const { d, auth } = deps(w.ownerClient, w.fake);
+    const f = flaky(d.service, 1, "after");
+    const r = await addPerson({ ...d, service: f.client }, addManager(w));
+    expect(r).toEqual({ ok: true, user_id: expect.any(String), invite: "sent" });
+    expect(auth.methods()).toEqual(["invite"]);
+    expect(w.fake.inspect().users.find((u) => u.display_name === "Nia New")!.auth_user_id).toBe(auth.users.get("nia@wx.test"));
+  });
+
+  it("A-169 (3) — a store account's write-back committed but its answer was lost: the retry's refusal deletes nothing", async () => {
+    const w = await makeWorld();
+    const { d, auth, log } = deps(w.ownerClient, w.fake);
+    const f = flaky(d.service, 1, "after");
+    const r = await createStore({ ...d, service: f.client }, { ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
+    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "failed" });
+    expect(auth.methods()).toEqual(["createUser"]);
+    expect(w.fake.inspect().stores.find((s) => s.trading_name === "Warm Wax")!.auth_user_id).toBe(auth.users.get("c@wx.test"));
+    expect(log.events).toEqual([{ act: "store_create", step: "link", error_class: "invalid_state/linked" }]);
   });
 });
 
 describe("S-01 d2 with S-01 d5 and A-91 — Create Organization: organization_create, then the Auth invite, then auth_user_link (S-01-T2)", () => {
-  it("A-169 — Create Organization: the invite went, the write-back refused; deleted, failed", async () => {
-    const SYS2 = "00000000-0000-4000-8000-0000000000ab";
-    const fake = createFakeClient({
-      session: { principal: "sysadmin", org_id: null, store_id: null, user_id: null, terminal_id: null, auth_uid: SYS2 },
-      sysadmins: [{ auth_user_id: SYS2, name: "Sys Admin" }],
-    });
-    const auth = createFakeAuthAdmin();
-    auth.mintAs = SYS2; // a System Administrator's Auth user: the write-back refuses it (auth_user_in_use)
-    const { d } = deps(fake, fake, auth);
-    const r = await createOrganization(d, { p_actor_user_id: SYS2, p_name: "Spin City", p_owner_name: "Pat Owner", p_owner_email: "pat@wx.test" });
-    expect(r).toEqual({ ok: true, org_id: expect.any(String), owner_user_id: expect.any(String), invite: "failed" });
-    expect(auth.methods()).toEqual(["invite", "deleteUser"]);
-  });
 
   const SYS = "00000000-0000-4000-8000-0000000000aa";
   const sysFake = () => createFakeClient({

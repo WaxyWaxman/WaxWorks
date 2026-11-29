@@ -10,7 +10,7 @@
 import { useState, type FormEvent } from "react";
 import type { createOrganization } from "@/lib/auth-acts/actions";
 import type { OrganizationCreateInput } from "@waxworks/contracts";
-import { UNCONFIRMED, wording } from "@/components/refusals/wording";
+import { UNCONFIRMED_ORGANIZATION, wording } from "@/components/refusals/wording";
 import { useSysadminActor } from "./admin-shell";
 import { Button } from "@/components/ui/button";
 
@@ -50,8 +50,12 @@ export function CreateOrganization({ action }: { action: CreateOrganizationActio
       setOwner("");
       setEmail("");
     } catch {
-      // A-91 not all-or-nothing: whether the Organization was created is unknown.
-      setError(UNCONFIRMED);
+      // A-91 not all-or-nothing: whether the Organization was created is unknown,
+      // and a retry would make a second one — so the form clears (finding 46).
+      setError(UNCONFIRMED_ORGANIZATION);
+      setName("");
+      setOwner("");
+      setEmail("");
     } finally {
       setBusy(false);
     }

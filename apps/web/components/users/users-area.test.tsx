@@ -72,6 +72,7 @@ async function link(w: World, user_id: string, enrol = false) {
   const id = `00000000-0000-4000-8000-${user_id.replace(/-/g, "").slice(0, 12)}`;
   await service.rpc("auth_user_link", { p_kind: "user", p_row_id: user_id, p_auth_user_id: id, p_request_id: crypto.randomUUID() });
   if (enrol) await service.rpc("auth_user_link", { p_kind: "passkey", p_row_id: user_id, p_auth_user_id: id, p_request_id: crypto.randomUUID() });
+  return id;
 }
 const h = (w: World) => ({ ...personal(w.owner), p_manager_pin: null });
 
@@ -581,7 +582,7 @@ describe("A-114 with M-04 d38 — Send reset on a Manager's or Owner's row, Owne
     const { user, actions } = asOwner(w);
     const mm = await row("Mara Manager");
     await user.click(within(mm).getByRole("button", { name: "Send reset" }));
-    expect((await within(mm).findByRole("status")).textContent).toBe("Mara Manager has not accepted an invite yet, so there is nothing to reset. Use Re-send invite.");
+    expect((await within(mm).findByRole("status")).textContent).toBe("No invite has gone to Mara Manager yet, so there is nothing to reset. Use Re-send invite.");
     expect(actions.auth.calls).toEqual([]);
     expect(w.fake.inspect().log.some((l) => l.subject_id === w.people.MM && l.action === "reset_link_sent")).toBe(false);
   });
@@ -610,16 +611,27 @@ describe("A-114 with M-04 d43 — Re-send invite on the row, Owner only; enrolle
   it("A-114 (sr-talbot's interim, 2026-11-29) — Auth already holds the address: the row says it cannot be used, and nothing else is sent", async () => {
     const w = await makeWorld();
     const { user, actions } = asOwner(w);
-    actions.auth.users.set("mm@wx.test", "elsewhere");
+    actions.auth.hold("mm@wx.test", "elsewhere", "confirmed");
     const mm = await row("Mara Manager");
     await user.click(within(mm).getByRole("button", { name: "Re-send invite" }));
     expect((await within(mm).findByRole("alert")).textContent).toBe("That email address cannot be used for an invite.");
     expect(actions.auth.methods()).toEqual(["invite"]);
   });
+
+  it("A-114 with M-04 d43 — on a linked row whose invite was accepted but no passkey enrolled, Auth's unusable answer points at Send reset", async () => {
+    const w = await makeWorld();
+    const id = await link(w, w.people.MM);
+    const { user, actions } = asOwner(w);
+    actions.auth.hold("mm@wx.test", id, "confirmed"); // accepted the invite: the email is confirmed
+    const mm = await row("Mara Manager");
+    await user.click(within(mm).getByRole("button", { name: "Re-send invite" }));
+    expect((await within(mm).findByRole("alert")).textContent).toBe("Mara Manager has already accepted an invite, so another cannot be sent. Use Send reset instead.");
+    expect(actions.auth.methods()).toEqual(["invite"]);
+  });
 });
 
-describe("M-04 d30 — a store's till shows that Store's people", () => {
-  it("M-04 d30 — at Hot Wax's till, Bea Bright (Cold Wax only) is not listed; Hot Wax's people are", async () => {
+describe("M-04 d65 — on a store session, the Users area lists the people assigned to that Store", () => {
+  it("M-04 d65 — at Hot Wax's till, Bea Bright (Cold Wax only) is not listed; Hot Wax's people are", async () => {
     const w = await makeWorld();
     const { user } = atTill(w);
     await press(user, "9999");
@@ -638,6 +650,14 @@ describe("M-04 d51 with M-04 d32 — at the till, Assign's PIN clash does not ad
     expect(text).toBe("Their PIN is in use at that Store. A different PIN is set on a personal session: sign in as yourself on a phone or laptop.");
     expect(text).not.toMatch(/Set them/);
     expect(wording("assign", { key: "pin_clash", detail: null }, "Max Mode", "person")).toBe("Their PIN is in use at that Store. Set them a different PIN first.");
+  });
+
+  it("M-04 d51 — Assign's pin_required on a store session points at a personal session, not Set PIN (finding 47)", async () => {
+    const { wording } = await import("@/components/refusals/wording");
+    const text = wording("assign", { key: "pin_required", detail: null }, "Max Mode", "store");
+    expect(text).toBe("They need a PIN before they hold a Store. A PIN is set on a personal session: sign in as yourself on a phone or laptop.");
+    expect(text).not.toMatch(/Set their PIN/);
+    expect(wording("assign", { key: "pin_required", detail: null }, "Max Mode", "person")).toBe("They need a PIN before they hold a Store. Set their PIN first.");
   });
 });
 
