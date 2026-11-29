@@ -7,8 +7,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { actor_resolve, ContractError, manager_authorize_pin, terminal_register, type WaxClient } from "@waxworks/contracts";
 import { createSupabaseWaxClient } from "@waxworks/contracts/supabase";
-import { authCall, local, runId } from "../../../tests/auth/harness";
+import { authCall, linkSession, local, read, runId } from "../../../tests/auth/harness";
 import { makeOrg, type Org } from "../../../tests/auth/fixtures";
+import { passkeyPage } from "../../../tests/auth/browser";
+import { claimsFrom } from "@/lib/auth/claims";
+import { confirmEnrolment } from "@/lib/enrolment/confirm";
+import { countPasskeys, serviceWaxClient } from "@/lib/supabase/service";
 import { createSupabaseAuthPort } from "@/lib/auth/supabase-port";
 import type { AuthPort } from "@/lib/auth/port";
 import { reresolve } from "@/lib/session/reresolve";
@@ -44,6 +48,7 @@ beforeAll(async () => {
     { key: "jo", role: "employee", initials: "JD", stores: ["A"] },
     { key: "bea", role: "employee", initials: "BB", stores: ["B"] },
     { key: "closed", role: "owner", initials: "OC", stores: [], enrolment: false },
+    { key: "newcomer", role: "manager", initials: "NC", stores: ["A"] },
   ]);
 });
 
@@ -152,5 +157,48 @@ describe("E-01 d27 — Employees have no personal session (A-122: the hook issue
   it("E-01 d27 — an Employee holding an Auth user (a demotion's) gets no session, reported as no_principal", async () => {
     const b = browser();
     expect(await b.auth.verifyLink(await linkHash(org.people.jo!.email), "magiclink")).toEqual({ ok: false, reason: "no_principal" });
+  });
+});
+
+describe("A-117 — the server half of the confirmation: claims verified, the passkey listed under the service role, auth_user_link records it", () => {
+  it("A-117 — after a passkey is registered on the enrolment session, confirmEnrolment with the real listing and service-role client sets passkey_enrolled_at", async () => {
+    const s = local();
+    process.env.NEXT_PUBLIC_SUPABASE_URL = s.url;
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = s.publishableKey;
+    process.env.SUPABASE_SECRET_KEY = s.secretKey;
+    const person = org.people.newcomer!;
+    const enrolled = () => read<{ enrolled: boolean }>(`select passkey_enrolled_at is not null as enrolled from public.users where id = '${person.id}'`)[0]!.enrolled;
+    expect(enrolled()).toBe(false);
+
+    const link = await linkSession(person.email);
+    expect(link.status, JSON.stringify(link.body)).toBe(200);
+    const tokens = { access_token: link.body.access_token as string, refresh_token: link.body.refresh_token as string };
+    // Registration only, on the link's session: the accept page confirms before it
+    // signs out (accept-invite.tsx), and a sign-out would end this session.
+    const page = await passkeyPage();
+    try {
+      const registered = await page.page.evaluate(async (t) => {
+        const wx = (window as unknown as { wx: any }).wx; // eslint-disable-line @typescript-eslint/no-explicit-any
+        const set = await wx.auth.setSession(t);
+        if (set.error) return `setSession: ${set.error.message}`;
+        const reg = await wx.auth.registerPasskey();
+        return reg.error ? `${reg.error.name}: ${reg.error.message}` : null;
+      }, tokens);
+      expect(registered).toBeNull();
+    } finally {
+      await page.close();
+    }
+
+    // As the Server Action does: the enrolment session's claims, verified by Supabase Auth.
+    const b = browser();
+    expect((await b.supabase.auth.setSession(tokens)).error).toBeNull();
+    const { data, error } = await b.supabase.auth.getClaims();
+    expect(error).toBeNull();
+    const claims = claimsFrom(data!.claims as unknown as Record<string, unknown>);
+    expect(claims).toEqual(expect.objectContaining({ principal: "enrolment", user_id: person.id, sub: person.authId }));
+
+    expect(await countPasskeys(person.authId)).toBeGreaterThan(0);
+    expect(await confirmEnrolment({ claims, listPasskeys: countPasskeys, wax: serviceWaxClient() })).toEqual({ ok: true });
+    expect(enrolled()).toBe(true);
   });
 });

@@ -4,9 +4,12 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
+// The suite runs server modules as the server would: `server-only` resolves to
+// its react-server export (empty), as Next resolves it for a Server Action.
+const serverOnly = fileURLToPath(new URL("./node_modules/server-only/empty.js", import.meta.url));
 
 export default defineConfig({
-  resolve: { alias: [{ find: /^@\//, replacement: root }] },
+  resolve: { alias: [{ find: /^@\//, replacement: root }, { find: /^server-only$/, replacement: serverOnly }] },
   test: {
     environment: "node",
     include: ["integration/**/*.test.ts"],
