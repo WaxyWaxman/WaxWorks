@@ -16,6 +16,11 @@
 begin;
 select no_plan();
 
+-- M1 seed (row 13): the Organizations already present — the seed's — before this
+-- fixture. Their log entries were written by the seed's organization_create, not by
+-- this file's calls, so "every entry the three wrote" below is read beside them.
+create temp table seeded_orgs as select id from public.organizations;
+
 -- ── Fixture (S-01 D M1). The states the three act on, written by hand. ──────
 --
 -- System Administrators: f1 Sam Sysadmin (active).
@@ -361,10 +366,10 @@ select is((select enrolment_open_until from public.users where id = pg_temp.u('a
 create temp table written (tbl text, subject uuid, e jsonb);
 insert into written
   select 'organizations', o.id, e from public.organizations o, jsonb_array_elements(o.log) e
-   where e ->> 'principal' = 'sysadmin'
+   where e ->> 'principal' = 'sysadmin' and o.id not in (select id from seeded_orgs)
   union all
   select 'users', u.id, e from public.users u, jsonb_array_elements(u.log) e
-   where e ->> 'principal' = 'sysadmin';
+   where e ->> 'principal' = 'sysadmin' and u.org_id not in (select id from seeded_orgs);
 select is((select array_agg(tbl || ':' || (e ->> 'action') order by tbl, e ->> 'action') from written),
   array['organizations:organization_created', 'organizations:organization_created', 'organizations:owner_invited',
         'organizations:owner_reactivated', 'organizations:owner_reactivated', 'organizations:reset_link_sent', 'users:invite_sent',

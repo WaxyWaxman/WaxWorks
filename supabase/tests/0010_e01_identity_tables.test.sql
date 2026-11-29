@@ -184,19 +184,29 @@ select ok(not has_table_privilege('sysadmin', 'public.' || t, 'select'), 'A-90 -
 -- sysadmin holds no grant on pgTAP's schema (A-90: denied by absence), so it
 -- only reads; the assertions run back as postgres.
 reset role;
-create temp table sysadmin_reads (relation text, n int);
+create temp table sysadmin_reads (relation text, n int, fixture int);
 grant all on sysadmin_reads to public;
-select pg_temp.as_session('sysadmin', null, null, null, '00000000-0000-0000-0009-0000000000f1', 'sysadmin');
-insert into sysadmin_reads
-  select 'users', count(*) from public.users
+-- M1 seed (row 13): the seeded Organization stands beside this fixture's two. The
+-- fixture's own rows keep their literal counts; "every Organization" is asserted
+-- as every row the table holds, counted below as postgres.
+create temp table all_rows as
+  select 'users' relation, count(*)::int n from public.users
   union all select 'organizations', count(*) from public.organizations
   union all select 'store_assignments', count(*) from public.store_assignments
-  union all select 'stores_identity', count(*) from public.stores_identity;
+  union all select 'stores_identity', count(*) from public.stores;   -- the view's rows are the Stores (it filters to sysadmin)
+select pg_temp.as_session('sysadmin', null, null, null, '00000000-0000-0000-0009-0000000000f1', 'sysadmin');
+insert into sysadmin_reads
+  select 'users', count(*), count(*) filter (where org_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b')) from public.users
+  union all select 'organizations', count(*), count(*) filter (where id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b')) from public.organizations
+  union all select 'store_assignments', count(*), count(*) filter (where org_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b')) from public.store_assignments
+  union all select 'stores_identity', count(*), count(*) filter (where org_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b')) from public.stores_identity;
 reset role;
-select is((select n from sysadmin_reads where relation = 'users'), 6, 'A-90 - sysadmin reads the users of every Organization');
-select is((select n from sysadmin_reads where relation = 'organizations'), 2, 'A-90 - sysadmin reads every Organization');
-select is((select n from sysadmin_reads where relation = 'store_assignments'), 6, 'A-90 - sysadmin reads every Organization''s store_assignments');
-select is((select n from sysadmin_reads where relation = 'stores_identity'), 3, 'A-90 - sysadmin reads every Store''s identity columns through stores_identity');
+select is((select fixture from sysadmin_reads where relation = 'users'), 6, 'A-90 - sysadmin reads the users of every Organization');
+select is((select fixture from sysadmin_reads where relation = 'organizations'), 2, 'A-90 - sysadmin reads every Organization');
+select is((select fixture from sysadmin_reads where relation = 'store_assignments'), 6, 'A-90 - sysadmin reads every Organization''s store_assignments');
+select is((select fixture from sysadmin_reads where relation = 'stores_identity'), 3, 'A-90 - sysadmin reads every Store''s identity columns through stores_identity');
+select is((select array_agg(r.n order by r.relation) from sysadmin_reads r), (select array_agg(a.n::int order by a.relation) from all_rows a),
+  'A-90 - and every row of each, the seeded Organization''s included: sysadmin reads all that postgres counts');
 select is(
   (select array_agg(column_name::text order by column_name::text) from information_schema.columns
     where table_schema = 'public' and table_name = 'stores_identity'),
