@@ -60,6 +60,24 @@ describe("E-01 d19 — identification resolves as you type on a full match: no E
     expect(onResolved).not.toHaveBeenCalled();
   });
 
+  it("E-01 d19 — a Cancel control cancels the action exactly as Escape does", async () => {
+    const { user, onCancel, onResolved } = await setup();
+    await user.type(screen.getByLabelText("Initials"), "J");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onResolved).not.toHaveBeenCalled();
+  });
+
+  it("E-01 d19 — a tap on the backdrop cancels the action exactly as Escape does; a tap inside the prompt does not", async () => {
+    const { user, onCancel, onResolved } = await setup();
+    await user.click(screen.getByLabelText("Initials"));
+    await user.click(screen.getByText("Open a new Sale"));
+    expect(onCancel).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("dialog", { name: "Enter your initials" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onResolved).not.toHaveBeenCalled();
+  });
+
   it("E-01 d19 — only active Users resolve: a string that is nobody's resolves to nobody and waits", async () => {
     const { user, onResolved } = await setup();
     await user.type(screen.getByLabelText("Initials"), "ZZ");
@@ -111,9 +129,9 @@ describe("E-01 d25 — on a store session, initials resolve among the people ass
 describe("E-01 d29 — the optional barrier password is retired", () => {
   it("E-01 d29 — the prompt asks initials only: one field, no password", async () => {
     await setup();
-    const inputs = document.querySelectorAll("input");
+    const inputs = screen.getAllByRole("textbox");
     expect(inputs).toHaveLength(1);
-    expect(inputs[0]!.type).not.toBe("password");
+    expect(inputs[0]!.getAttribute("type")).not.toBe("password");
     expect(screen.queryByLabelText(/password/i)).toBeNull();
   });
 });

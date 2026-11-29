@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { actor_resolve, ContractError, type WaxClient } from "@waxworks/contracts";
 import { useDeps } from "@/lib/wax/deps";
 import type { Actor } from "@/lib/session/actor";
+import { Button } from "@/components/ui/button";
 
 export const CONFIRM_MS = 140;
 
@@ -96,7 +97,14 @@ export function IdentificationPrompt({ terminalId, reason, onResolved, onCancel 
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Enter your initials" className="fixed inset-0 z-50 grid place-items-center bg-black/40">
+    // E-01 d19: Escape, the Cancel control and a tap on the backdrop are one act — cancel the action.
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Enter your initials"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/40"
+      onClick={(e) => { if (e.target === e.currentTarget) cancelRef.current(); }}
+    >
       <div className="w-80 rounded-lg bg-background p-4 shadow-lg">
         <p className="text-sm text-muted-foreground">{reason}</p>
         <input
@@ -114,7 +122,10 @@ export function IdentificationPrompt({ terminalId, reason, onResolved, onCancel 
           {hint.kind === "resolved" && hint.actor.display_name}
           {hint.kind === "fault" && "Those initials could not be checked. Try again."}
         </p>
-        <p className="mt-3 text-xs text-muted-foreground">Esc cancels</p>
+        <div className="mt-3 flex items-center justify-between">
+          <p className="text-xs text-muted-foreground">Esc cancels</p>
+          <Button type="button" variant="ghost" size="sm" onClick={() => cancelRef.current()}>Cancel</Button>
+        </div>
       </div>
     </div>
   );
