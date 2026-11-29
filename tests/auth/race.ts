@@ -39,8 +39,12 @@ export interface Blocker {
   stop(): Promise<void>;
 }
 
-/** The rows a blocker may hold: a person's (A-138 steps 2, 3) or an Organization's (A-144). */
-export type Held = "users" | "organizations";
+/**
+ * The rows a blocker may hold: a person's (A-138 steps 2, 3), an Organization's
+ * (A-144), or a Store's (A-138 step 4 — O-01 D M1 row 33: auth_user_link and
+ * store_account_email_set both take the Store's row FOR UPDATE).
+ */
+export type Held = "users" | "organizations" | "stores";
 
 /**
  * Starts one statement as postgres on its own connection. Finding 52 asked

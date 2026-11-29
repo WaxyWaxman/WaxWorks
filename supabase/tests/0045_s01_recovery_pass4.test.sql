@@ -30,8 +30,8 @@ insert into public.system_administrators (auth_user_id, name, active) values
 insert into public.organizations (id, name) values
   ('00000000-0000-0000-0000-0000000000d1', 'Org M'), ('00000000-0000-0000-0000-0000000000d2', 'Org T'),
   ('00000000-0000-0000-0000-0000000000d3', 'Org P'), ('00000000-0000-0000-0000-0000000000d4', 'Org Q');
-insert into public.stores (id, org_id, trading_name) values
-  ('00000000-0000-0000-0001-0000000000d1', '00000000-0000-0000-0000-0000000000d1', 'M Store');
+insert into public.stores (id, org_id, trading_name, position) values
+  ('00000000-0000-0000-0001-0000000000d1', '00000000-0000-0000-0000-0000000000d1', 'M Store', 1);
 
 insert into public.users (id, org_id, role, initials, display_name, email, passkey_enrolled_at, active, log, enrolment_open_until) values
   ('00000000-0000-0000-0002-0000000000d1', '00000000-0000-0000-0000-0000000000d1', 'owner',    'MA', 'Mia Actor',    'ma@m.test', now(), true, '[]', null),

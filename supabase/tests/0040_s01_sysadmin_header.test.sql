@@ -229,7 +229,8 @@ select ok(not has_table_privilege('sysadmin', 'public.' || t, 'select'), 'A-90 -
   from unnest(array['stores', 'user_pins', 'system_administrators', 'terminals', 'pin_refusals', 'pin_line_closures', 'review_flags']) t;
 select is((select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'app' and has_function_privilege('sysadmin', p.oid, 'execute')),
-  pg_temp.three(), 'A-90 - among app''s functions sysadmin executes exactly the three S functions');
+  (select array_agg(f order by f) from unnest(pg_temp.three() || array['store_account_email_set']) f),
+  'A-90 - among app''s functions sysadmin executes exactly the S functions: these three and, since A-159 (O-01 D M1 row 33), store_account_email_set');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'app_internal' and has_function_privilege('sysadmin', p.oid, 'execute')),
   0, 'A-90, A-139 - and none of app_internal''s');
@@ -263,7 +264,7 @@ select is((select array_agg(p.proname::text order by p.proname) from pg_proc p j
               'user_correct', 'user_set_pin', 'user_reset_request', 'user_invite_resend',
               'organization_create', 'owner_recover', 'owner_reset_request',
               -- §6 entry points other orders add (O-01 D): named so this list does not refuse them.
-              'store_create', 'store_account_reset')),
+              'store_create', 'store_account_reset', 'store_account_email_set')),
   null, 'A-139 - app gains the three S entry points and no helper: every function there is one of §6''s');
 
 -- ── Row 25: A-143 — no schema record of a System Administrator's enrolment ──

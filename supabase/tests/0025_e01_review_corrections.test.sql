@@ -71,10 +71,10 @@ insert into public.organizations (id, name) values
   ('00000000-0000-0000-0000-00000000000a', 'Org A'),
   ('00000000-0000-0000-0000-00000000000b', 'Org B');
 
-insert into public.stores (id, org_id, trading_name, auth_user_id) values
-  ('00000000-0000-0000-0001-0000000000a1', '00000000-0000-0000-0000-00000000000a', 'A One', '00000000-0000-0000-0009-0000000000a1'),
-  ('00000000-0000-0000-0001-0000000000a2', '00000000-0000-0000-0000-00000000000a', 'A Two', '00000000-0000-0000-0009-0000000000a2'),
-  ('00000000-0000-0000-0001-0000000000b1', '00000000-0000-0000-0000-00000000000b', 'B One', '00000000-0000-0000-0009-0000000000b1');
+insert into public.stores (id, org_id, trading_name, auth_user_id, position) values
+  ('00000000-0000-0000-0001-0000000000a1', '00000000-0000-0000-0000-00000000000a', 'A One', '00000000-0000-0000-0009-0000000000a1', 1),
+  ('00000000-0000-0000-0001-0000000000a2', '00000000-0000-0000-0000-00000000000a', 'A Two', '00000000-0000-0000-0009-0000000000a2', 2),
+  ('00000000-0000-0000-0001-0000000000b1', '00000000-0000-0000-0000-00000000000b', 'B One', '00000000-0000-0000-0009-0000000000b1', 1);
 
 insert into public.users (id, org_id, role, initials, display_name, email, auth_user_id, active) values
   ('00000000-0000-0000-0002-000000000001', '00000000-0000-0000-0000-00000000000a', 'employee', 'EE', 'Eve Employee', null, null, true),
@@ -228,8 +228,8 @@ delete from public.users where id = '00000000-0000-0000-0002-0000000000d1';
 -- ── Findings 4, 5, 6 — auth_user_link (A-132, A-128, A-114) ────────────────
 insert into public.users (id, org_id, role, initials, display_name, email, auth_user_id, active) values
   ('00000000-0000-0000-0002-000000000006', '00000000-0000-0000-0000-00000000000a', 'manager', 'UU', 'Una Unlinked', 'u@a.test', null, true);
-insert into public.stores (id, org_id, trading_name, auth_user_id) values
-  ('00000000-0000-0000-0001-0000000000a3', '00000000-0000-0000-0000-00000000000a', 'A Three', null);
+insert into public.stores (id, org_id, trading_name, auth_user_id, position) values
+  ('00000000-0000-0000-0001-0000000000a3', '00000000-0000-0000-0000-00000000000a', 'A Three', null, 3);
 insert into public.system_administrators (auth_user_id, name, active) values
   ('00000000-0000-0000-0009-0000000000f1', 'Active Admin', true);
 
