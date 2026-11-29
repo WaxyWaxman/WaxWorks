@@ -43,11 +43,11 @@ insert into public.organizations (id, name) values
   ('00000000-0000-0000-0000-00000000000a', 'Org A'),
   ('00000000-0000-0000-0000-00000000000b', 'Org B');
 
-insert into public.stores (id, org_id, trading_name, auth_user_id) values
-  ('00000000-0000-0000-0001-0000000000a1', '00000000-0000-0000-0000-00000000000a', 'A One',   '00000000-0000-0000-0009-0000000000a1'),
-  ('00000000-0000-0000-0001-0000000000a2', '00000000-0000-0000-0000-00000000000a', 'A Two',   '00000000-0000-0000-0009-0000000000a2'),
-  ('00000000-0000-0000-0001-0000000000a3', '00000000-0000-0000-0000-00000000000a', 'A Three', '00000000-0000-0000-0009-0000000000a3'),
-  ('00000000-0000-0000-0001-0000000000b1', '00000000-0000-0000-0000-00000000000b', 'B One',   '00000000-0000-0000-0009-0000000000b1');
+insert into public.stores (id, org_id, trading_name, auth_user_id, position) values
+  ('00000000-0000-0000-0001-0000000000a1', '00000000-0000-0000-0000-00000000000a', 'A One',   '00000000-0000-0000-0009-0000000000a1', 1),
+  ('00000000-0000-0000-0001-0000000000a2', '00000000-0000-0000-0000-00000000000a', 'A Two',   '00000000-0000-0000-0009-0000000000a2', 2),
+  ('00000000-0000-0000-0001-0000000000a3', '00000000-0000-0000-0000-00000000000a', 'A Three', '00000000-0000-0000-0009-0000000000a3', 3),
+  ('00000000-0000-0000-0001-0000000000b1', '00000000-0000-0000-0000-00000000000b', 'B One',   '00000000-0000-0000-0009-0000000000b1', 1);
 
 insert into public.users (id, org_id, role, initials, display_name, email, auth_user_id, passkey_enrolled_at, active) values
   ('00000000-0000-0000-0002-000000000001', '00000000-0000-0000-0000-00000000000a', 'employee', 'EE', 'Eve Employee',   null,       null, null, true),
@@ -1173,9 +1173,9 @@ reset role;
 -- active Owner, so the floor WOULD fire on an Owner subject; Dot, a deactivated
 -- Owner; Cal, a Manager at C1; Ezra, a deactivated Employee at C2 only.
 insert into public.organizations (id, name) values ('00000000-0000-0000-0000-00000000000c', 'Org C');
-insert into public.stores (id, org_id, trading_name, auth_user_id) values
-  ('00000000-0000-0000-0001-0000000000c1', '00000000-0000-0000-0000-00000000000c', 'C One', '00000000-0000-0000-0009-0000000000c1'),
-  ('00000000-0000-0000-0001-0000000000c2', '00000000-0000-0000-0000-00000000000c', 'C Two', '00000000-0000-0000-0009-0000000000c2');
+insert into public.stores (id, org_id, trading_name, auth_user_id, position) values
+  ('00000000-0000-0000-0001-0000000000c1', '00000000-0000-0000-0000-00000000000c', 'C One', '00000000-0000-0000-0009-0000000000c1', 1),
+  ('00000000-0000-0000-0001-0000000000c2', '00000000-0000-0000-0000-00000000000c', 'C Two', '00000000-0000-0000-0009-0000000000c2', 2);
 insert into public.users (id, org_id, role, initials, display_name, email, active) values
   ('00000000-0000-0000-0002-0000000000c1', '00000000-0000-0000-0000-00000000000c', 'owner',    'CO', 'Cora Owner',   'cora@c.test', true),
   ('00000000-0000-0000-0002-0000000000c2', '00000000-0000-0000-0000-00000000000c', 'owner',    'DO', 'Dot Gone',     'dot@c.test',  false),
@@ -1353,6 +1353,71 @@ select pg_temp.desk(pg_temp.u('03'));
 select is(pg_temp.setpin(pg_temp.id('pax'), '7531'), jsonb_build_object('user_id', pg_temp.id('pax')),
   'M-04 d62 - an Owner re-setting an Owner-set PIN to the same PIN: accepted, d62 reaches only a Manager-set PIN');
 reset role;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- Carried from the M-04 D M1 verdict (finding 69) to O-01 D M1, row 31.
+-- ════════════════════════════════════════════════════════════════════════════
+-- ── M-04 d62 crossed with M-04 d59: an Owner demoted during the wait ───────
+-- Ora, an Owner at A3, sets Pax's Manager-set PIN to the same digits, and is
+-- demoted to Manager while her act waits. One session cannot wait, so the wait
+-- is stood in for: app_internal.authoriser_recheck is wrapped, inside this
+-- test's transaction only, by a function that commits the demotion first — the
+-- state A-140's re-check reads after the last lock when a demotion committed
+-- during the wait (M-04 d59). Rolled back with the file.
+select pg_temp.desk(pg_temp.u('03'));
+insert into ids select 'ora', (pg_temp.add('owner', 'OR', array[pg_temp.s('a3')], 'ora@a.test', '7414', 'Ora Third') ->> 'user_id')::uuid;
+reset role;
+select pg_temp.desk(pg_temp.id('theo'));
+select is(pg_temp.setpin(pg_temp.id('pax'), '8642'), jsonb_build_object('user_id', pg_temp.id('pax')),
+  'M-04 d62 - (Theo, a Manager sharing A3, sets Pax''s PIN back to 8642: Manager-set again)');
+reset role;
+alter function app_internal.authoriser_recheck(uuid, uuid, text, uuid[], boolean) rename to authoriser_recheck_d59_real;
+create function app_internal.authoriser_recheck(p_org_id uuid, p_by_id uuid, p_role text, p_reach uuid[] default null, p_every boolean default false)
+returns text language plpgsql set search_path = '' as $$
+begin
+  -- The demotion that committed while the act waited (Ora only).
+  update public.users u set role = 'manager' where u.id = (select id from pg_temp.ids where k = 'ora') and u.id = p_by_id;
+  return app_internal.authoriser_recheck_d59_real(p_org_id, p_by_id, p_role, p_reach, p_every);
+end
+$$;
+create temp table log_6259 as select id, log from public.users where id = pg_temp.id('pax');
+select pg_temp.desk(pg_temp.id('ora'));
+select is(pg_temp.setpin(pg_temp.id('pax'), '8642'), jsonb_build_object('user_id', pg_temp.id('pax')),
+  'M-04 d62, M-04 d59 - Ora, an Owner demoted to Manager during the wait, re-sets Pax''s Manager-set PIN to the same 8642: 200, accepted — she acts as the Manager the re-check reads');
+reset role;
+select is((select role from public.users where id = pg_temp.id('ora')), 'manager',
+  'M-04 d59 - (the stand-in ran: Ora is a Manager by the time of the re-check)');
+select ok((select pin_hash = pg_temp.pin_hash('8642') and set_by = 'manager' from public.user_pins where user_id = pg_temp.id('pax')),
+  'M-04 d62, M-04 d59 - still 8642 and still recorded as set by a Manager: it carries nothing into Owner standing (d55)');
+select is((select count(*)::int from public.users u, jsonb_array_elements(u.log) e
+            where u.id = pg_temp.id('pax') and e ->> 'action' = 'pin_set' and (e ->> 'manager_user_id')::uuid = pg_temp.id('ora')), 1,
+  'M-04 d62 - the act is logged on Pax as pin_set, naming Ora as its authoriser');
+drop function app_internal.authoriser_recheck(uuid, uuid, text, uuid[], boolean);
+alter function app_internal.authoriser_recheck_d59_real(uuid, uuid, text, uuid[], boolean) rename to authoriser_recheck;
+
+-- ── M-04 d62 against a pre-column PIN (read as Manager-set) held by an Owner ──
+-- Uma, an Owner at A3 whose PIN Olive set; the row is then given the column's
+-- default, as a PIN written before user_pins.set_by existed reads (M-04 d55: as a Manager's).
+select pg_temp.desk(pg_temp.u('03'));
+insert into ids select 'uma', (pg_temp.add('owner', 'UM', array[pg_temp.s('a3')], 'uma@a.test', '7424', 'Uma Third') ->> 'user_id')::uuid;
+reset role;
+update public.user_pins set set_by = default where user_id = pg_temp.id('uma');
+select is((select set_by from public.user_pins where user_id = pg_temp.id('uma')), 'manager',
+  'M-04 d62 - (Uma''s PIN now reads as a pre-column row does: set by a Manager)');
+create temp table pins_uma as select user_id, pin_hash, set_by from public.user_pins where user_id = pg_temp.id('uma');
+create temp table log_uma as select id, log from public.users where id = pg_temp.id('uma');
+select pg_temp.desk(pg_temp.id('uma'));
+select is(pg_temp.setpin(pg_temp.id('uma'), '7424'), pg_temp.required('pin_required'),
+  'M-04 d62 - Uma, an Owner holding a pre-column PIN, sets her own PIN to the same 7424: refused 23502 pin_required');
+reset role;
+select pg_temp.desk(pg_temp.u('03'));
+select is(pg_temp.setpin(pg_temp.id('uma'), '7424'), pg_temp.required('pin_required'),
+  'M-04 d62 - and Olive, an Owner, setting it to the same 7424: refused the same');
+reset role;
+select ok((select row(p.pin_hash, p.set_by) = row(b.pin_hash, b.set_by) from public.user_pins p join pins_uma b using (user_id))
+      and (select u.log = b.log from public.users u join log_uma b using (id)),
+  'M-04 d62 - Uma''s PIN and log unchanged by either refusal');
 
 select * from finish();
 rollback;

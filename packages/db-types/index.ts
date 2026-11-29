@@ -83,6 +83,38 @@ export type Database = {
         }
         Returns: Json
       }
+      store_account_email_set: {
+        Args: {
+          p_actor_user_id: string
+          p_request_id: string
+          p_store_account_email: string
+          p_store_id: string
+        }
+        Returns: Json
+      }
+      store_account_reset: {
+        Args: {
+          p_actor_initials: string
+          p_actor_user_id: string
+          p_manager_pin?: string
+          p_request_id: string
+          p_store_id?: string
+          p_terminal_id?: string
+        }
+        Returns: Json
+      }
+      store_create: {
+        Args: {
+          p_actor_initials: string
+          p_actor_user_id: string
+          p_manager_pin?: string
+          p_request_id: string
+          p_store_account_email?: string
+          p_terminal_id?: string
+          p_trading_name?: string
+        }
+        Returns: Json
+      }
       terminal_register: {
         Args: { p_actor_initials: string; p_name: string; p_request_id: string }
         Returns: Json
@@ -223,6 +255,60 @@ export type Database = {
   }
   public: {
     Tables: {
+      currencies: {
+        Row: {
+          active: boolean
+          code: string
+          id: string
+          org_id: string
+          principal: string | null
+          rate_ppm: number
+          rate_set_on: string
+          request_id: string | null
+          store_id: string
+          terminal_id: string | null
+        }
+        Insert: {
+          active?: boolean
+          code: string
+          id?: string
+          org_id: string
+          principal?: string | null
+          rate_ppm: number
+          rate_set_on: string
+          request_id?: string | null
+          store_id: string
+          terminal_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          code?: string
+          id?: string
+          org_id?: string
+          principal?: string | null
+          rate_ppm?: number
+          rate_set_on?: string
+          request_id?: string | null
+          store_id?: string
+          terminal_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "currencies_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "currencies_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores_identity"
+            referencedColumns: ["org_id", "id"]
+          },
+        ]
+      }
       organizations: {
         Row: {
           active: boolean
@@ -467,6 +553,83 @@ export type Database = {
           },
         ]
       }
+      settings_log: {
+        Row: {
+          actor_user_id: string | null
+          after: Json | null
+          at: string
+          before: Json | null
+          id: string
+          key: string
+          manager_user_id: string | null
+          org_id: string
+          principal: string | null
+          record_id: string | null
+          request_id: string | null
+          store_id: string
+          terminal_id: string | null
+        }
+        Insert: {
+          actor_user_id?: string | null
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          id?: string
+          key: string
+          manager_user_id?: string | null
+          org_id: string
+          principal?: string | null
+          record_id?: string | null
+          request_id?: string | null
+          store_id: string
+          terminal_id?: string | null
+        }
+        Update: {
+          actor_user_id?: string | null
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          id?: string
+          key?: string
+          manager_user_id?: string | null
+          org_id?: string
+          principal?: string | null
+          record_id?: string | null
+          request_id?: string | null
+          store_id?: string
+          terminal_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "settings_log_org_id_actor_user_id_fkey"
+            columns: ["org_id", "actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "settings_log_org_id_manager_user_id_fkey"
+            columns: ["org_id", "manager_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "settings_log_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "settings_log_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores_identity"
+            referencedColumns: ["org_id", "id"]
+          },
+        ]
+      }
       store_assignments: {
         Row: {
           org_id: string
@@ -507,6 +670,143 @@ export type Database = {
           },
         ]
       }
+      store_settings: {
+        Row: {
+          address_line1: string | null
+          address_line2: string | null
+          bandcamp: string | null
+          city: string | null
+          dead_stock_days: number
+          default_tax_group_id: string
+          discogs: string | null
+          drawer_policy: string
+          email: string | null
+          facebook: string | null
+          fiscal_year_end: string
+          home_currency_id: string
+          instagram: string | null
+          legal_name: string | null
+          logo_path: string | null
+          note_1: string | null
+          note_2: string | null
+          org_id: string
+          phone: string | null
+          postal_code: string | null
+          price_ending_minor: number
+          principal: string | null
+          province: string | null
+          receipt_layout: Json
+          receipt_width: string
+          refund_policy: string | null
+          request_id: string | null
+          session_lapse_seconds: number
+          store_id: string
+          stream_aging_days: number
+          terminal_id: string | null
+          tiktok: string | null
+          website: string | null
+        }
+        Insert: {
+          address_line1?: string | null
+          address_line2?: string | null
+          bandcamp?: string | null
+          city?: string | null
+          dead_stock_days: number
+          default_tax_group_id: string
+          discogs?: string | null
+          drawer_policy: string
+          email?: string | null
+          facebook?: string | null
+          fiscal_year_end: string
+          home_currency_id: string
+          instagram?: string | null
+          legal_name?: string | null
+          logo_path?: string | null
+          note_1?: string | null
+          note_2?: string | null
+          org_id: string
+          phone?: string | null
+          postal_code?: string | null
+          price_ending_minor: number
+          principal?: string | null
+          province?: string | null
+          receipt_layout: Json
+          receipt_width: string
+          refund_policy?: string | null
+          request_id?: string | null
+          session_lapse_seconds?: number
+          store_id: string
+          stream_aging_days: number
+          terminal_id?: string | null
+          tiktok?: string | null
+          website?: string | null
+        }
+        Update: {
+          address_line1?: string | null
+          address_line2?: string | null
+          bandcamp?: string | null
+          city?: string | null
+          dead_stock_days?: number
+          default_tax_group_id?: string
+          discogs?: string | null
+          drawer_policy?: string
+          email?: string | null
+          facebook?: string | null
+          fiscal_year_end?: string
+          home_currency_id?: string
+          instagram?: string | null
+          legal_name?: string | null
+          logo_path?: string | null
+          note_1?: string | null
+          note_2?: string | null
+          org_id?: string
+          phone?: string | null
+          postal_code?: string | null
+          price_ending_minor?: number
+          principal?: string | null
+          province?: string | null
+          receipt_layout?: Json
+          receipt_width?: string
+          refund_policy?: string | null
+          request_id?: string | null
+          session_lapse_seconds?: number
+          store_id?: string
+          stream_aging_days?: number
+          terminal_id?: string | null
+          tiktok?: string | null
+          website?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_settings_org_id_store_id_default_tax_group_id_fkey"
+            columns: ["org_id", "store_id", "default_tax_group_id"]
+            isOneToOne: false
+            referencedRelation: "tax_groups"
+            referencedColumns: ["org_id", "store_id", "id"]
+          },
+          {
+            foreignKeyName: "store_settings_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: true
+            referencedRelation: "stores"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "store_settings_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: true
+            referencedRelation: "stores_identity"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "store_settings_org_id_store_id_home_currency_id_fkey"
+            columns: ["org_id", "store_id", "home_currency_id"]
+            isOneToOne: false
+            referencedRelation: "currencies"
+            referencedColumns: ["org_id", "store_id", "id"]
+          },
+        ]
+      }
       stores: {
         Row: {
           active: boolean
@@ -515,7 +815,9 @@ export type Database = {
           id: string
           log: Json
           org_id: string
+          position: number
           store_account_email: string | null
+          store_number: number
           trading_name: string
         }
         Insert: {
@@ -525,7 +827,9 @@ export type Database = {
           id?: string
           log?: Json
           org_id: string
+          position: number
           store_account_email?: string | null
+          store_number?: never
           trading_name: string
         }
         Update: {
@@ -535,7 +839,9 @@ export type Database = {
           id?: string
           log?: Json
           org_id?: string
+          position?: number
           store_account_email?: string | null
+          store_number?: never
           trading_name?: string
         }
         Relationships: [
@@ -583,6 +889,108 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "system_administrators"
             referencedColumns: ["auth_user_id"]
+          },
+        ]
+      }
+      tax_groups: {
+        Row: {
+          active: boolean
+          id: string
+          name: string
+          org_id: string
+          principal: string | null
+          request_id: string | null
+          short_name: string
+          store_id: string
+          terminal_id: string | null
+        }
+        Insert: {
+          active?: boolean
+          id?: string
+          name: string
+          org_id: string
+          principal?: string | null
+          request_id?: string | null
+          short_name: string
+          store_id: string
+          terminal_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          id?: string
+          name?: string
+          org_id?: string
+          principal?: string | null
+          request_id?: string | null
+          short_name?: string
+          store_id?: string
+          terminal_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tax_groups_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "tax_groups_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores_identity"
+            referencedColumns: ["org_id", "id"]
+          },
+        ]
+      }
+      tender_types: {
+        Row: {
+          active: boolean
+          behavior: Database["public"]["Enums"]["tender_behavior"]
+          id: string
+          name: string
+          org_id: string
+          principal: string | null
+          request_id: string | null
+          store_id: string
+          terminal_id: string | null
+        }
+        Insert: {
+          active?: boolean
+          behavior: Database["public"]["Enums"]["tender_behavior"]
+          id?: string
+          name: string
+          org_id: string
+          principal?: string | null
+          request_id?: string | null
+          store_id: string
+          terminal_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          behavior?: Database["public"]["Enums"]["tender_behavior"]
+          id?: string
+          name?: string
+          org_id?: string
+          principal?: string | null
+          request_id?: string | null
+          store_id?: string
+          terminal_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tender_types_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["org_id", "id"]
+          },
+          {
+            foreignKeyName: "tender_types_org_id_store_id_fkey"
+            columns: ["org_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "stores_identity"
+            referencedColumns: ["org_id", "id"]
           },
         ]
       }
@@ -747,21 +1155,27 @@ export type Database = {
           active: boolean | null
           id: string | null
           org_id: string | null
+          position: number | null
           store_account_email: string | null
+          store_number: number | null
           trading_name: string | null
         }
         Insert: {
           active?: boolean | null
           id?: string | null
           org_id?: string | null
+          position?: number | null
           store_account_email?: string | null
+          store_number?: number | null
           trading_name?: string | null
         }
         Update: {
           active?: boolean | null
           id?: string | null
           org_id?: string | null
+          position?: number | null
           store_account_email?: string | null
+          store_number?: number | null
           trading_name?: string | null
         }
         Relationships: [
@@ -779,7 +1193,14 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      [_ in never]: never
+      tender_behavior:
+        | "cash"
+        | "card"
+        | "store_credit"
+        | "gift_card"
+        | "payout"
+        | "used_credit"
+        | "rounding"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -909,7 +1330,17 @@ export const Constants = {
     Enums: {},
   },
   public: {
-    Enums: {},
+    Enums: {
+      tender_behavior: [
+        "cash",
+        "card",
+        "store_credit",
+        "gift_card",
+        "payout",
+        "used_credit",
+        "rounding",
+      ],
+    },
   },
 } as const
 

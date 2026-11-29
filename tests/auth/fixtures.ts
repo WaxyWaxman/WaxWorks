@@ -68,9 +68,9 @@ export async function makeOrg(run: string, specs: PersonSpec[], sysadmins: { act
   const storePassword = `store-pass-${run}-${randomUUID()}`;
   exec(`
     insert into public.organizations (id, name) values (${q(orgId)}, ${q(`Org ${run}`)});
-    insert into public.stores (id, org_id, trading_name, store_account_email) values
-      (${q(storeA)}, ${q(orgId)}, 'Store A', ${q(storeEmail)}),
-      (${q(storeB)}, ${q(orgId)}, 'Store B', null);
+    insert into public.stores (id, org_id, trading_name, store_account_email, position) values
+      (${q(storeA)}, ${q(orgId)}, 'Store A', ${q(storeEmail)}, 1),
+      (${q(storeB)}, ${q(orgId)}, 'Store B', null, 2);
     insert into public.terminals (id, org_id, store_id, name) values (${q(terminalA)}, ${q(orgId)}, ${q(storeA)}, 'Till 1');
   `);
   const storeAuth = await createAuthUser(storeEmail, storePassword);
@@ -127,6 +127,11 @@ export async function makeOrg(run: string, specs: PersonSpec[], sysadmins: { act
         delete from public.pin_refusals where org_id = ${q(orgId)};
         delete from public.pin_line_closures where org_id = ${q(orgId)};
         delete from public.terminals where org_id = ${q(orgId)};
+        delete from public.settings_log where org_id = ${q(orgId)};
+        delete from public.store_settings where org_id = ${q(orgId)};
+        delete from public.tender_types where org_id = ${q(orgId)};
+        delete from public.currencies where org_id = ${q(orgId)};
+        delete from public.tax_groups where org_id = ${q(orgId)};
         delete from public.user_pins where org_id = ${q(orgId)};
         delete from public.store_assignments where org_id = ${q(orgId)};
         update public.users set selected_store_id = null where org_id = ${q(orgId)};

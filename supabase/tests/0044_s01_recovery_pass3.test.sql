@@ -38,8 +38,8 @@ insert into public.organizations (id, name) values
   ('00000000-0000-0000-0000-0000000000a3', 'Org I'), ('00000000-0000-0000-0000-0000000000b1', 'Org D'),
   ('00000000-0000-0000-0000-0000000000b2', 'Org E'), ('00000000-0000-0000-0000-0000000000b3', 'Org F'),
   ('00000000-0000-0000-0000-0000000000c1', 'Org K');
-insert into public.stores (id, org_id, trading_name) values
-  ('00000000-0000-0000-0001-0000000000b1', '00000000-0000-0000-0000-0000000000b1', 'D Store');
+insert into public.stores (id, org_id, trading_name, position) values
+  ('00000000-0000-0000-0001-0000000000b1', '00000000-0000-0000-0000-0000000000b1', 'D Store', 1);
 
 insert into public.users (id, org_id, role, initials, display_name, email, passkey_enrolled_at, active, log, enrolment_open_until) values
   ('00000000-0000-0000-0002-0000000000a1', '00000000-0000-0000-0000-0000000000a1', 'owner',   'GO', 'Gus Owner',   'go@g.test', now(), true,  '[]', null),

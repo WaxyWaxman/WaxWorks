@@ -194,7 +194,7 @@ select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.
   0, 'S-01 d5 - organization_create takes no initials argument');
 -- The hand-off M-04 d34 names: the Owner takes initials at Assign. A Store of
 -- Spin City written by hand stands in for store_create (O-01 D).
-insert into public.stores (id, org_id, trading_name) values ('00000000-0000-0000-0001-000000000051', pg_temp.id('spin'), 'Spin City Main');
+insert into public.stores (id, org_id, trading_name, position) values ('00000000-0000-0000-0001-000000000051', pg_temp.id('spin'), 'Spin City Main', 1);
 select pg_temp.as_('authenticated', 'person', gen_random_uuid(), pg_temp.id('spin'), pg_temp.id('spin_owner'));
 select is(pg_temp.run(format('select app.user_assign(p_actor_user_id => %L::uuid, p_actor_initials => null, p_request_id => %L::uuid,
                                 p_terminal_id => null, p_manager_pin => null, p_user_id => %L::uuid, p_store_id => %L::uuid)',

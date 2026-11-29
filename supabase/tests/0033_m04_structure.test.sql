@@ -63,12 +63,19 @@ $$;
 
 -- A-119's list as amended by A-121: the PIN resolution, so every M / O
 -- function and manager_authorize_pin, and the four clash-logging functions.
+-- O-01 D M1 (row 7): store_create and store_account_reset, O functions with a
+-- store-session path, join it — thirteen. The list stays here, once (A-107's reason).
 create function pg_temp.a119() returns text[] language sql immutable as $$
   select array['manager_authorize_pin', 'user_add', 'user_change_role', 'user_deactivate', 'user_reactivate', 'user_assign',
-               'user_unassign', 'user_correct', 'user_set_pin', 'user_reset_request', 'user_invite_resend']
+               'user_unassign', 'user_correct', 'user_set_pin', 'user_reset_request', 'user_invite_resend',
+               'store_create', 'store_account_reset']
 $$;
+-- The ten user-administration functions, named: the assertions below about a
+-- subject, its locks and user_pins are M-04's and do not reach O-01's two
+-- (whose structure 0052 holds).
 create function pg_temp.ten() returns text[] language sql immutable as $$
-  select array_remove(pg_temp.a119(), 'manager_authorize_pin')
+  select array['user_add', 'user_change_role', 'user_deactivate', 'user_reactivate', 'user_assign',
+               'user_unassign', 'user_correct', 'user_set_pin', 'user_reset_request', 'user_invite_resend']
 $$;
 -- The functions that act on an existing person: all ten but user_add.
 create function pg_temp.subjects() returns text[] language sql immutable as $$
@@ -78,7 +85,7 @@ $$;
 -- ── Row 11: every function on the list returns a scalar ────────────────────
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'app' and p.proname = any(pg_temp.a119())),
-  11, 'A-119 - the list''s eleven functions exist, once each');
+  13, 'A-119 - the list''s thirteen functions exist, once each (O-01 D M1 row 7: store_create and store_account_reset joined it)');
 select is((select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'app' and p.proname = any(pg_temp.a119())
               and (p.proretset or p.prorettype <> 'jsonb'::regtype)),
@@ -326,7 +333,8 @@ select is((select array_agg(p.proname::text order by p.proname) from pg_proc p j
                                           'user_add', 'user_change_role', 'user_deactivate', 'user_reactivate', 'user_assign',
                                           'user_unassign', 'user_correct', 'user_set_pin', 'user_reset_request',
                                           'user_invite_resend', 'store_create', 'store_account_reset', 'auth_user_link',
-                                          'organization_create', 'owner_recover', 'owner_reset_request'])),
+                                          'organization_create', 'owner_recover', 'owner_reset_request',
+                                          'store_account_email_set'])),
   null, 'A-139 - no function in app outside §6''s list: app holds the entry points only');
 
 -- ── Row 46: A-137 — delete on store_assignments and user_pins, and no other identity table ──
@@ -468,6 +476,16 @@ select is((select array_agg(f order by f) from unnest(pg_temp.ten()) f
                or (pg_temp.at(f, 'app_internal.initials_holder') > 0 and pg_temp.at(f, 'app_internal.initials_holder') < pg_temp.at(f, 'app_internal.authoriser_recheck('))
                or pg_temp.at(f, 'app_internal.authoriser_recheck(') > coalesce(pg_temp.first_write(f), 2147483647)),
   null, 'A-141 - in each of the ten the re-check precedes any initials_clash (a refusal naming another person) and every write');
+-- M-04 D M1 finding 65, carried to O-01 D M1 (row 31): A-141's reading note names
+-- the PIN clash after the re-check, so app_internal.pin_taken is named here —
+-- user_add's clash is raised unlogged (M-04 d32), which first_write cannot see.
+select is((select array_agg(f order by f) from unnest(pg_temp.ten()) f
+            where pg_temp.at(f, 'app_internal.pin_taken(') > 0
+              and pg_temp.at(f, 'app_internal.pin_taken(') < pg_temp.at(f, 'app_internal.authoriser_recheck(')),
+  null, 'A-141 - in each of the ten that checks a PIN clash, app_internal.pin_taken comes after the re-check (reading note of 2026-11-03; M-04 D finding 65)');
+select is((select array_agg(f order by f) from unnest(pg_temp.ten()) f where pg_temp.at(f, 'app_internal.pin_taken(') > 0),
+  array['user_add', 'user_assign', 'user_change_role', 'user_reactivate', 'user_set_pin'],
+  'A-141 - (the five that check a PIN clash, user_add''s unlogged one among them)');
 
 select * from finish();
 rollback;

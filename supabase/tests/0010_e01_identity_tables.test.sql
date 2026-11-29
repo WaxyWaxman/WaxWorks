@@ -70,10 +70,10 @@ insert into public.organizations (id, name) values
   ('00000000-0000-0000-0000-00000000000a', 'Org A'),
   ('00000000-0000-0000-0000-00000000000b', 'Org B');
 
-insert into public.stores (id, org_id, trading_name, auth_user_id) values
-  ('00000000-0000-0000-0001-0000000000a1', '00000000-0000-0000-0000-00000000000a', 'A One', '00000000-0000-0000-0009-0000000000a1'),
-  ('00000000-0000-0000-0001-0000000000a2', '00000000-0000-0000-0000-00000000000a', 'A Two', '00000000-0000-0000-0009-0000000000a2'),
-  ('00000000-0000-0000-0001-0000000000b1', '00000000-0000-0000-0000-00000000000b', 'B One', '00000000-0000-0000-0009-0000000000b1');
+insert into public.stores (id, org_id, trading_name, auth_user_id, position) values
+  ('00000000-0000-0000-0001-0000000000a1', '00000000-0000-0000-0000-00000000000a', 'A One', '00000000-0000-0000-0009-0000000000a1', 1),
+  ('00000000-0000-0000-0001-0000000000a2', '00000000-0000-0000-0000-00000000000a', 'A Two', '00000000-0000-0000-0009-0000000000a2', 2),
+  ('00000000-0000-0000-0001-0000000000b1', '00000000-0000-0000-0000-00000000000b', 'B One', '00000000-0000-0000-0009-0000000000b1', 1);
 
 insert into public.users (id, org_id, role, initials, display_name, email, auth_user_id, active) values
   ('00000000-0000-0000-0002-000000000001', '00000000-0000-0000-0000-00000000000a', 'employee', 'EE', 'Eve Employee', null, null, true),
@@ -200,8 +200,8 @@ select is((select n from sysadmin_reads where relation = 'stores_identity'), 3, 
 select is(
   (select array_agg(column_name::text order by column_name::text) from information_schema.columns
     where table_schema = 'public' and table_name = 'stores_identity'),
-  array['active', 'id', 'org_id', 'store_account_email', 'trading_name'],
-  'A-90 - stores_identity carries identity columns only');
+  array['active', 'id', 'org_id', 'position', 'store_account_email', 'store_number', 'trading_name'],
+  'A-90 - stores_identity carries identity columns only (A-142, O-01 D M1: store_number and position joined it)');
 
 -- ── A-86: isolation (E-01-T10) ─────────────────────────────────────────────
 -- Store session of A1.
