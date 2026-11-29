@@ -187,26 +187,24 @@ create table public.store_settings (
     and jsonb_typeof(receipt_layout -> 'header') = 'array'
     and jsonb_typeof(receipt_layout -> 'footer') = 'array'
     and jsonb_array_length(receipt_layout -> 'header') + jsonb_array_length(receipt_layout -> 'footer') = 14
-    and not (receipt_layout @? '$.*[*] ? (!exists(@.on) || @.on.type() != "boolean")')
-    -- Finding 1 (review 2026-11-28): every entry an object whose element is a string.
-    -- The presence tests below run in lax mode, which unwraps an array-valued element,
-    -- so without this one entry naming all fourteen passed beside unknown names.
-    -- .type() is not unwrapped in lax mode, so this sees the array.
-    and not (receipt_layout @? '$.*[*] ? (@.type() != "object" || !exists(@.element) || @.element.type() != "string")')
-    and receipt_layout @? '$.*[*] ? (@.element == "logo")'
-    and receipt_layout @? '$.*[*] ? (@.element == "trading_name")'
-    and receipt_layout @? '$.*[*] ? (@.element == "address")'
-    and receipt_layout @? '$.*[*] ? (@.element == "phone")'
-    and receipt_layout @? '$.*[*] ? (@.element == "email")'
-    and receipt_layout @? '$.*[*] ? (@.element == "website")'
-    and receipt_layout @? '$.*[*] ? (@.element == "refund_policy")'
-    and receipt_layout @? '$.*[*] ? (@.element == "note_1")'
-    and receipt_layout @? '$.*[*] ? (@.element == "note_2")'
-    and receipt_layout @? '$.*[*] ? (@.element == "discogs")'
-    and receipt_layout @? '$.*[*] ? (@.element == "instagram")'
-    and receipt_layout @? '$.*[*] ? (@.element == "facebook")'
-    and receipt_layout @? '$.*[*] ? (@.element == "tiktok")'
-    and receipt_layout @? '$.*[*] ? (@.element == "bandcamp")'
+    -- Each entry tested as itself (findings 1 and 16, review 2026-11-28). `strict` paths:
+    -- lax mode unwraps an array-valued element, and a lax filter unwraps an array-valued
+    -- entry and tests the objects inside it, while jsonb_array_length counts it once.
+    -- In strict mode `[*]` yields each entry and nothing inside it, and a filter whose
+    -- predicate meets a missing key is unknown, so the entry is not selected.
+    -- (silent => true: a structural error outside a filter yields no item, not an error;
+    -- the typeof checks above already refuse a non-array region.)
+    -- Every one of the fourteen entries is an object whose `on` is a boolean:
+    and jsonb_array_length(jsonb_path_query_array(receipt_layout,
+          'strict $.*[*] ? (@.type() == "object" && @.on.type() == "boolean")', '{}', true)) = 14
+    -- and an object whose element is a string — fourteen strings that together hold all
+    -- fourteen names, so none is twice and none unknown:
+    and jsonb_array_length(jsonb_path_query_array(receipt_layout,
+          'strict $.*[*] ? (@.type() == "object" && @.element.type() == "string").element', '{}', true)) = 14
+    and jsonb_path_query_array(receipt_layout,
+          'strict $.*[*] ? (@.type() == "object" && @.element.type() == "string").element', '{}', true)
+        @> '["logo", "trading_name", "address", "phone", "email", "website", "refund_policy", "note_1",
+             "note_2", "discogs", "instagram", "facebook", "tiktok", "bandcamp"]'::jsonb
   ),
   primary key (org_id, store_id),
   foreign key (org_id, store_id) references public.stores (org_id, id),

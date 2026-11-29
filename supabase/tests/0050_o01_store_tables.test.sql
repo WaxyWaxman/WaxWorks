@@ -216,6 +216,21 @@ select throws_ok(pg_temp.settings_row('AB', jsonb_set(pg_temp.d77(), '{footer,7}
   'A-156 - receipt_layout refuses an entry that is an array, not an object');
 select throws_ok(pg_temp.settings_row('AB', jsonb_set(pg_temp.d77(), '{footer,7}', '{"on": false}')), '23514', null,
   'A-156 - receipt_layout refuses an entry with no element');
+-- O-01 D M1 finding 16 (finding 1 reopened): an entry that is an ARRAY OF OBJECTS.
+-- A lax filter unwraps it and tests the objects inside, while jsonb_array_length
+-- counts it once. The re-review's three shapes, each refused:
+select throws_ok(pg_temp.settings_row('AB', jsonb_build_object(
+                   'header', jsonb_build_array((pg_temp.d77() -> 'header') || (pg_temp.d77() -> 'footer')),
+                   'footer', (select jsonb_agg(jsonb_build_object('element', 'bogus', 'on', false)) from generate_series(1, 13) n))), '23514', null,
+  'A-156 - receipt_layout refuses one entry holding all fourteen element objects beside thirteen bogus entries (finding 16)');
+select throws_ok(pg_temp.settings_row('AB', jsonb_build_object(
+                   'header', jsonb_build_array(
+                               (select jsonb_agg(e order by n) from jsonb_array_elements((pg_temp.d77() -> 'header') || (pg_temp.d77() -> 'footer')) with ordinality x(e, n) where n <= 7),
+                               (select jsonb_agg(e order by n) from jsonb_array_elements((pg_temp.d77() -> 'header') || (pg_temp.d77() -> 'footer')) with ordinality x(e, n) where n > 7)),
+                   'footer', (select jsonb_agg(jsonb_build_object('element', 'bogus', 'on', false)) from generate_series(1, 12) n))), '23514', null,
+  'A-156 - receipt_layout refuses two entries of seven element objects each beside twelve bogus entries (finding 16)');
+select throws_ok(pg_temp.settings_row('AB', jsonb_set(pg_temp.d77(), '{footer,7}', '[{"element": "bandcamp", "on": false}]')), '23514', null,
+  'A-156 - receipt_layout refuses [{"element": "bandcamp", "on": false}] in place of bandcamp''s entry (finding 16)');
 select lives_ok(pg_temp.settings_row(null, pg_temp.d77()),
   'A-155, A-156 - a null province and d77''s arrangement are accepted');
 select throws_ok($$update public.store_settings set fiscal_year_end = '13-01' where store_id = '00000000-0000-0000-0001-0000000000a1'$$, '23514', null,
