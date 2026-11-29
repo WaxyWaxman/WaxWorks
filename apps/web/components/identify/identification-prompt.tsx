@@ -124,7 +124,7 @@ export function IdentificationPrompt({ terminalId, reason, onResolved, onCancel 
         </p>
         <div className="mt-3 flex items-center justify-between">
           <p className="text-xs text-muted-foreground">Esc cancels</p>
-          <Button type="button" variant="ghost" size="sm" onClick={() => cancelRef.current()}>Cancel</Button>
+          <Button type="button" variant="outline" size="lg" className="min-h-11 px-4" onClick={() => cancelRef.current()}>Cancel</Button>
         </div>
       </div>
     </div>

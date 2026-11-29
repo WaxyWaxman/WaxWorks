@@ -68,6 +68,13 @@ describe("E-01 d19 — identification resolves as you type on a full match: no E
     expect(onResolved).not.toHaveBeenCalled();
   });
 
+  it("E-01 d19 — the Cancel control is a tablet-sized target (at least 44 px high), not the small button size", async () => {
+    await setup();
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel.className).toMatch(/\bmin-h-11\b/);
+    expect(cancel.className).not.toMatch(/\bh-7\b/);
+  });
+
   it("E-01 d19 — a tap on the backdrop cancels the action exactly as Escape does; a tap inside the prompt does not", async () => {
     const { user, onCancel, onResolved } = await setup();
     await user.click(screen.getByLabelText("Initials"));
