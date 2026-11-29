@@ -1,6 +1,7 @@
 ---
 name: flow-new
 description: Create a new WaxWorks flow document with the next stable ID and register it in every index. Use when the user wants to add a flow, a new job to be done, or says an existing flow should be split in two.
+model: opus
 ---
 
 # Add a flow

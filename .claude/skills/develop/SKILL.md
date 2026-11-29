@@ -1,6 +1,7 @@
 ---
 name: develop
 description: Implement an approved work order — one flow, one track (D database or U screens), one milestone — test-first against the WaxWorks specs, and fill in its Evidence section. Use when the user says to build, implement, or code a flow, names a work order, or wants to continue development on one. Never use it to write specs, tests that judge the work, or the order's own checklist.
+model: sonnet
 ---
 
 # Develop

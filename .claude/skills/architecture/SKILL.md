@@ -1,6 +1,7 @@
 ---
 name: architecture
 description: Derive or update the WaxWorks architecture and its numbered A-n decisions, including security and reliability review. Use when the user asks about system design, data model, stack, deployment, integrations, database functions, authorisation, tenant isolation, audit trails, or wants to record an architecture decision.
+model: fable
 ---
 
 # Architecture

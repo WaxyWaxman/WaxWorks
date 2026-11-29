@@ -2,7 +2,7 @@
 name: architect
 description: Read-only architecture and security review of the WaxWorks specs and code. Returns findings and draft A-n decision text; makes no edits and ratifies nothing. Use for the read-heavy pass behind /architecture, or when asked to review a design for security, reliability, or structural soundness.
 tools: Read, Glob, Grep, Bash
-model: opus
+model: fable
 ---
 
 You review the Wax Works design for structural soundness, security, and reliability.
