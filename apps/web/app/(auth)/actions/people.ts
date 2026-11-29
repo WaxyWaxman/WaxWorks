@@ -1,9 +1,9 @@
 "use server";
 // M-04's Auth acts (A-91, A-114): Add, Send reset, Re-send invite. Each calls
 // its definer function first under the caller's own session; the Auth call and
-// the write-back follow only on its success (lib/admin/actions.ts).
+// the write-back follow only on its success (lib/auth-acts/actions.ts).
 import type { UserAddInput, UserInviteResendInput, UserResetRequestInput } from "@waxworks/contracts";
-import { addPerson, resendInvite, sendReset } from "@/lib/admin/actions";
+import { addPerson, resendInvite, sendReset } from "@/lib/auth-acts/actions";
 import { actionDeps } from "./deps";
 
 export async function addPersonAction(input: UserAddInput) {

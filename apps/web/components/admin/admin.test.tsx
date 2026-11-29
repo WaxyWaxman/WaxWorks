@@ -133,4 +133,28 @@ describe("S-01 d2 with S-01 d5 and A-91 — Create Organization: three fields; o
     expect(await screen.findByText("Created Spin City, but the invite to Pat Owner did not go.")).toBeTruthy();
     expect(actions.log.events).toEqual([{ act: "organization_create", step: "auth", error_class: "smtp_unavailable" }]);
   });
+
+  it("A-91 — Auth already holds the address: said without calling a person an account (lexicon, User)", async () => {
+    const { user, actions } = openAdmin(sysClaims);
+    actions.auth.users.set("pat@wx.test", "elsewhere");
+    await screen.findByRole("heading", { name: "Create Organization" });
+    await fillOrg(user, { name: "Spin City", owner: "Pat Owner", email: "pat@wx.test" });
+    await user.click(screen.getByRole("button", { name: "Create Organization" }));
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toBe("Created Spin City, but that email cannot be used for an invite: it is already in use.");
+    expect(status.textContent).not.toMatch(/account/);
+  });
+
+  it("A-91 not all-or-nothing — the action rejecting: could not confirm", async () => {
+    const fake = sysFake();
+    const rec = recording(fake);
+    renderWith(makeDeps({ wax: rec.client, auth: createFakeAuth(sysClaims), reader: stubReader() }), (
+      <AdminShell><CreateOrganization action={async () => { throw new Error("500"); }} /></AdminShell>
+    ));
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Create Organization" });
+    await fillOrg(user, { name: "Spin City", owner: "Pat Owner", email: "pat@wx.test" });
+    await user.click(screen.getByRole("button", { name: "Create Organization" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not confirm — check the list before trying again.");
+  });
 });

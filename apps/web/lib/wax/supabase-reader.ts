@@ -24,17 +24,17 @@ export function createSupabaseReader(supabase: SupabaseClient): Reader {
     },
     async people(): Promise<Person[]> {
       const [users, assignments] = await Promise.all([
-        supabase.from("users").select("id, display_name, initials, role, email, active, passkey_enrolled_at").order("display_name"),
+        supabase.from("users").select("id, display_name, initials, role, email, active, passkey_enrolled_at, auth_user_id").order("display_name"),
         supabase.from("store_assignments").select("user_id, store_id"),
       ]);
       if (users.error) throw new Error(`users could not be read (${users.error.code ?? "error"})`);
       if (assignments.error) throw new Error(`store_assignments could not be read (${assignments.error.code ?? "error"})`);
       const held = new Map<string, string[]>();
       for (const a of (assignments.data ?? []) as { user_id: string; store_id: string }[]) held.set(a.user_id, [...(held.get(a.user_id) ?? []), a.store_id]);
-      type Row = { id: string; display_name: string; initials: string | null; role: Role; email: string | null; active: boolean; passkey_enrolled_at: string | null };
+      type Row = { id: string; display_name: string; initials: string | null; role: Role; email: string | null; active: boolean; passkey_enrolled_at: string | null; auth_user_id: string | null };
       return ((users.data ?? []) as Row[]).map((u) => ({
         user_id: u.id, display_name: u.display_name, initials: u.initials, role: u.role, email: u.email, active: u.active,
-        store_ids: held.get(u.id) ?? [], enrolled: u.passkey_enrolled_at !== null,
+        store_ids: held.get(u.id) ?? [], enrolled: u.passkey_enrolled_at !== null, linked: u.auth_user_id !== null,
       }));
     },
     async stores(): Promise<StoreIdentity[]> {

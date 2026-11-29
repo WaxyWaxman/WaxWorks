@@ -23,11 +23,13 @@ export interface AuthAdminPort {
   setPassword(authUserId: string, password: string): Promise<AdminResult>;
   /** O-01 d3, E-01 d24: every session of the store account ends — the kill switch. */
   signOutEverywhere(email: string, password: string): Promise<AdminResult>;
+  /** A-169: an Auth user the write-back refused, deleted so the row stays re-sendable. */
+  deleteUser(authUserId: string): Promise<AdminResult>;
 }
 
-/** What a Server Action records when an Auth call or the write-back fails: the act, the step and the class (A-91, A-93). */
+/** What a Server Action records when an Auth call, the write-back or A-169's deletion fails: the act, the step and the class (A-91, A-93, A-169). */
 export interface ActionLog {
-  failed(event: { act: string; step: "auth" | "link"; error_class: string }): void;
+  failed(event: { act: string; step: "auth" | "link" | "cleanup"; error_class: string }): void;
 }
 
 /** The operational log (A-92, A-93): one line, the class only. */

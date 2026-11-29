@@ -1,27 +1,63 @@
 // M-04-U-M1's integration halves, against local Supabase (`supabase start`,
-// A-126): the order's Server Action cores (lib/admin/actions.ts) over the real
+// A-126): the order's Server Action cores (lib/auth-acts/actions.ts) over the real
 // WaxClient under the caller's own session, the service role's auth_user_link,
 // and the real Auth admin API through lib/supabase/service.ts's port. Fixtures
 // are tests/auth's; each run its own Organization, cleaned up after.
 //
 // The service-role key is the local stack's (`supabase status`), handed to the
 // port's seam — no file here names the key's variable (tests/secrets.test.ts).
+//
+// Finding 11: the row 2 cases go through the real "use server" entry
+// (app/(auth)/actions/people.ts) and its composition root (deps.ts): the
+// request's cookies — written by @supabase/ssr's own sign-in into a jar that
+// stands in for next/headers — become the caller's WaxClient, exactly as a
+// browser's request would. An Employee's Add makes no Auth call and no
+// write-back, so the service role is never reached there.
 // Run: `pnpm --filter @waxworks/web test:integration`.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
 import { ContractError, user_set_pin, type WaxClient } from "@waxworks/contracts";
 import { createSupabaseWaxClient } from "@waxworks/contracts/supabase";
 import { authCall, createAuthUser, deleteAuthUser, exec, linkSession, local, read, runId } from "../../../tests/auth/harness";
 import { makeOrg, type Org } from "../../../tests/auth/fixtures";
 import { enrolAndSignIn, passkeyPage } from "../../../tests/auth/browser";
-import { addPerson, createOrganization, createStore, resetStoreAccount, sendReset, type ActionDeps } from "@/lib/admin/actions";
+import { addPerson, createOrganization, createStore, resetStoreAccount, sendReset, type ActionDeps } from "@/lib/auth-acts/actions";
 import type { AuthAdminPort } from "@/lib/auth/admin-port";
 import { createSupabaseAuthPort } from "@/lib/auth/supabase-port";
 import { authAdminOver } from "@/lib/supabase/service";
 import { personalHeader } from "@/lib/session/personal-header";
 import { ACCEPT } from "@/lib/routes";
+import { addPersonAction } from "@/app/(auth)/actions/people";
 
-const opts = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+/** The request a Server Action sees: its cookies and headers (next/headers), held here. */
+const request = vi.hoisted(() => {
+  const jar = new Map<string, string>();
+  return {
+    jar,
+    cookies: {
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+      set: (name: string, value: string) => (value ? jar.set(name, value) : jar.delete(name)),
+    },
+  };
+});
+vi.mock("next/headers", () => ({
+  cookies: async () => request.cookies,
+  headers: async () => new Headers({ origin: "http://127.0.0.1:3000" }),
+}));
+
+/** Fills the jar the way the browser's client would: @supabase/ssr's own session cookies. */
+async function sessionCookies(sign: (c: SupabaseClient) => Promise<{ error: unknown }>) {
+  const s = local();
+  request.jar.clear();
+  const c = createServerClient(s.url, s.publishableKey, {
+    cookies: { getAll: request.cookies.getAll, setAll: (list) => { for (const x of list) request.cookies.set(x.name, x.value); } },
+  });
+  expect((await sign(c)).error).toBeNull();
+  expect(request.jar.size).toBeGreaterThan(0);
+}
+
+const opts ={ auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 
 function browser() {
   const s = local();
@@ -38,7 +74,10 @@ function recordedPort(): AuthAdminPort & { methods: string[] } {
     methods.push(k);
     return (port[k] as (...x: unknown[]) => unknown)(...a);
   }) as AuthAdminPort[K];
-  return { methods, invite: rec("invite"), sendRecovery: rec("sendRecovery"), createUser: rec("createUser"), setPassword: rec("setPassword"), signOutEverywhere: rec("signOutEverywhere") };
+  return {
+    methods, invite: rec("invite"), sendRecovery: rec("sendRecovery"), createUser: rec("createUser"),
+    setPassword: rec("setPassword"), signOutEverywhere: rec("signOutEverywhere"), deleteUser: rec("deleteUser"),
+  };
 }
 
 function deps(wax: WaxClient) {
@@ -90,6 +129,9 @@ beforeAll(async () => {
     { key: "jo", role: "employee", initials: "JD", stores: ["A"] },
     { key: "mo", role: "manager", initials: "MO", stores: ["A"], pin: "2222" },
   ], [{ active: true }]);
+  const s = local();
+  process.env.NEXT_PUBLIC_SUPABASE_URL = s.url;
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = s.publishableKey;
   owner = await passkeySession(org.people.owner!.email);
   const admin = await authCall(`/admin/users/${org.sysadmins[0]}`, { method: "GET", key: "secret" });
   sysadmin = await passkeySession(admin.body.email as string);
@@ -112,21 +154,42 @@ afterAll(async () => {
 });
 
 describe("M-04 d31 — the name every log row carries is the person who crossed, from the PIN or from the session (row 2)", () => {
-  it("M-04 d31 — a store session: Add with the crossing PIN; users.log names the PIN's holder as actor and authoriser", async () => {
-    const b = browser();
-    expect((await b.auth.signInWithPassword(org.storeAccount.email, org.storeAccount.password)).ok).toBe(true);
-    const { d, auth } = deps(b.wax);
-    const r = await addPerson(d, {
-      p_actor_user_id: org.people.manager!.id, p_actor_initials: "MM", p_terminal_id: org.terminalA, p_manager_pin: "1234",
+  it("M-04 d31 with A-91 (finding 11, 18) — a store session, through addPersonAction and deps.ts: JD's staff session acts, MM's PIN authorises; users.log tells them apart", async () => {
+    await sessionCookies((c) => c.auth.signInWithPassword({ email: org.storeAccount.email, password: org.storeAccount.password }));
+    const r = await addPersonAction({
+      p_actor_user_id: org.people.jo!.id, p_actor_initials: "JD", p_terminal_id: org.terminalA, p_manager_pin: "1234",
       p_display_name: `Ivy ${run}`, p_initials: `IV`, p_role: "employee", p_email: null, p_store_ids: [org.storeA], p_pin: null,
     });
+    console.log(`A-91 addPersonAction (store session cookies) -> ${JSON.stringify(r)}`);
     expect(r, JSON.stringify(r)).toEqual(expect.objectContaining({ ok: true, invite: "none" }));
     const [e] = entry("users", (r as { user_id: string }).user_id, "user_added");
     console.log(`M-04 d31 store session users.log: ${JSON.stringify(e)}`);
-    expect(e).toEqual(expect.objectContaining({ actor_user_id: org.people.manager!.id, manager_user_id: org.people.manager!.id, terminal_id: org.terminalA, principal: "store" }));
-    // M-04 d29: an Employee gets no invite — no Auth call.
-    expect(auth.methods).toEqual([]);
-    await b.auth.signOut("local");
+    expect(e).toEqual(expect.objectContaining({ actor_user_id: org.people.jo!.id, manager_user_id: org.people.manager!.id, terminal_id: org.terminalA, principal: "store" }));
+  });
+
+  it("M-04 d31 with A-91 (finding 11) — a personal session, through addPersonAction and deps.ts: the Owner's own session; users.log names the holder", async () => {
+    const { data } = await owner.supabase.auth.getSession();
+    await sessionCookies((c) => c.auth.setSession({ access_token: data.session!.access_token, refresh_token: data.session!.refresh_token }));
+    const r = await addPersonAction({
+      ...personalHeader(org.people.owner!.id), p_manager_pin: null,
+      p_display_name: `Ike ${run}`, p_initials: "IK", p_role: "employee", p_email: null, p_store_ids: [org.storeB], p_pin: null,
+    });
+    console.log(`A-91 addPersonAction (personal session cookies) -> ${JSON.stringify(r)}`);
+    expect(r, JSON.stringify(r)).toEqual(expect.objectContaining({ ok: true, invite: "none" }));
+    const [e] = entry("users", (r as { user_id: string }).user_id, "user_added");
+    console.log(`M-04 d31 personal session users.log (through the action): ${JSON.stringify(e)}`);
+    expect(e).toEqual(expect.objectContaining({ actor_user_id: org.people.owner!.id, manager_user_id: org.people.owner!.id, terminal_id: null, principal: "person" }));
+  });
+
+  it("A-91 (finding 11) — no session cookies: the Server Action's function call is refused, nothing written", async () => {
+    request.jar.clear();
+    const r = await addPersonAction({
+      ...personalHeader(org.people.owner!.id), p_manager_pin: null,
+      p_display_name: `Nobody ${run}`, p_initials: "NB", p_role: "employee", p_email: null, p_store_ids: [org.storeA], p_pin: null,
+    });
+    console.log(`A-91 addPersonAction (no cookies) -> ${JSON.stringify(r)}`);
+    expect(r.ok).toBe(false);
+    expect(read(`select 1 from public.users where display_name = 'Nobody ${run}'`)).toEqual([]);
   });
 
   it("M-04 d31 with A-91 (row 7) — a personal session: an Owner adds a Manager; user_add, then the invite, then auth_user_link; users.log names the session holder", async () => {
@@ -157,7 +220,7 @@ describe("M-04 d31 — the name every log row carries is the person who crossed,
 describe("A-114 with M-04 d38 — Send reset: user_reset_request, then the Auth link (row 21)", () => {
   it("A-114 — the Owner sends the Manager a re-enrolment link; reset_link_sent is logged and the link opens the accept route", async () => {
     const { d, auth, failures } = deps(owner.wax);
-    const r = await sendReset(d, { ...personalHeader(org.people.owner!.id), p_user_id: org.people.manager!.id });
+    const r = await sendReset(d, { ...personalHeader(org.people.owner!.id), p_manager_pin: null, p_user_id: org.people.manager!.id });
     console.log(`A-114 sendReset -> ${JSON.stringify(r)}; failures ${JSON.stringify(failures)}`);
     expect(auth.methods).toEqual(["sendRecovery"]);
     expect(r).toEqual({ ok: true, sent: true });

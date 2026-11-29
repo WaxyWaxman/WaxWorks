@@ -64,10 +64,19 @@ async function fillAdd(user: Opened["user"], f: { name: string; initials?: strin
 }
 
 const people = (w: World) => w.fake.inspect().users;
+
+const SERVICE = { principal: "service" as const, org_id: null, store_id: null, user_id: null, terminal_id: null };
+/** The write-back (A-114), as an accepted invite leaves a person: linked to an Auth user; `enrol` adds the passkey (A-117). */
+async function link(w: World, user_id: string, enrol = false) {
+  const service = w.fake.withSession(SERVICE);
+  const id = `00000000-0000-4000-8000-${user_id.replace(/-/g, "").slice(0, 12)}`;
+  await service.rpc("auth_user_link", { p_kind: "user", p_row_id: user_id, p_auth_user_id: id, p_request_id: crypto.randomUUID() });
+  if (enrol) await service.rpc("auth_user_link", { p_kind: "passkey", p_row_id: user_id, p_auth_user_id: id, p_request_id: crypto.randomUUID() });
+}
 const h = (w: World) => ({ ...personal(w.owner), p_manager_pin: null });
 
 describe("A-55 with M-04 d24 as amended by M-04 d31 — authorising user administration: by PIN on a store session, by the session itself on a personal session; the screen is authorised as a whole, once (M-04-T14)", () => {
-  it("M-04 d31 — store session: nothing renders before a PIN; one PIN, then Add and Assign without re-asking", async () => {
+  it("M-04 d31 — store session: nothing renders before a PIN; one PIN, then Add and Deactivate without re-asking", async () => {
     const w = await makeWorld();
     const rec = recording(w.storeClient);
     const actions = testActions(rec.client, w.fake);
@@ -84,10 +93,18 @@ describe("A-55 with M-04 d24 as amended by M-04 d31 — authorising user adminis
     await fillAdd(user, { name: "Nia New", initials: "NN", stores: [] });
     await user.click(within(addForm()).getByRole("button", { name: "Add" }));
     await screen.findByText("Added Nia New.");
+    // A second act inside the area: Deactivate, on a row the till shows. (Assign
+    // cannot be the second act at a till: it shows only its Store's people and
+    // names only its Store, so no one shown has a Store left to be assigned.)
+    const yo = await row("Yara");
+    await user.click(within(yo).getByRole("button", { name: "Deactivate" }));
+    await user.click(within(yo).getByRole("button", { name: "Confirm deactivation" }));
+    await within(await row("Yara")).findByText("Yara is deactivated.");
     // A-89: every manager-only write re-sends the crossing PIN; the pad is not shown again.
     expect(rec.calls.filter((c) => c.fn === "manager_authorize_pin")).toHaveLength(1);
     expect(screen.queryByLabelText(/PIN, \d of 4 digits/)).toBeNull();
     expect(rec.calls.find((c) => c.fn === "user_add")!.args.p_manager_pin).toBe("1234");
+    expect(rec.calls.find((c) => c.fn === "user_deactivate")!.args.p_manager_pin).toBe("1234");
   });
 
   it("M-04 d31 — personal session: no pad; the area renders at once", async () => {
@@ -374,6 +391,7 @@ describe("M-04 d54 with M-04 d48 — the screen greys out every act that cannot 
 
   it("M-04 d54 — a stale screen's submit is answered with the inactive refusal in words", async () => {
     const w = await makeWorld();
+    await link(w, w.people.MM);
     const { user } = asOwner(w);
     const mm = await row("Mara Manager");
     await user_deactivate(w.ownerClient, { ...h(w), p_user_id: w.people.MM });
@@ -523,6 +541,7 @@ describe("A-140 with A-89 — an authoriser who no longer qualifies after the fu
   it("A-140 — the crosser is demoted between two acts: the second shows the refusal and the area asks to cross again", async () => {
     const w = await makeWorld();
     const { user_id: second } = await user_add(w.ownerClient, { ...h(w), p_display_name: "Ola Second", p_initials: null, p_role: "owner", p_email: "ola@wx.test", p_store_ids: [], p_pin: null });
+    await link(w, w.people.MM);
     const { user, actions } = atTill(w);
     await press(user, "9999");
     const mm = await row("Mara Manager");
@@ -548,6 +567,7 @@ describe("A-114 with M-04 d38 — Send reset on a Manager's or Owner's row, Owne
 
   it("A-114 — an Owner's Send reset sends the link and says so; never on an Employee's row", async () => {
     const w = await makeWorld();
+    await link(w, w.people.MM);
     const { user, actions } = asOwner(w);
     expect(within(await row("Jo Doe")).queryByRole("button", { name: "Send reset" })).toBeNull();
     const mm = await row("Mara Manager");
@@ -555,20 +575,101 @@ describe("A-114 with M-04 d38 — Send reset on a Manager's or Owner's row, Owne
     await within(mm).findByText("A re-enrolment link was sent.");
     expect(actions.auth.calls).toEqual([{ method: "sendRecovery", args: ["mm@wx.test"] }]);
   });
+
+  it("A-114 with finding 15 — on a row with no Auth user yet, Send reset sends nothing and says so: Auth would answer success for an address it does not hold", async () => {
+    const w = await makeWorld();
+    const { user, actions } = asOwner(w);
+    const mm = await row("Mara Manager");
+    await user.click(within(mm).getByRole("button", { name: "Send reset" }));
+    expect((await within(mm).findByRole("status")).textContent).toBe("Mara Manager has not accepted an invite yet, so there is nothing to reset. Use Re-send invite.");
+    expect(actions.auth.calls).toEqual([]);
+    expect(w.fake.inspect().log.some((l) => l.subject_id === w.people.MM && l.action === "reset_link_sent")).toBe(false);
+  });
 });
 
 describe("A-114 with M-04 d43 — Re-send invite on the row, Owner only; enrolled answered by pointing at Send reset", () => {
-  it("A-114 — the enrolled refusal's text points at Send reset", async () => {
+  it("M-04 d43 — someone who has enrolled is offered no Re-send invite", async () => {
     const w = await makeWorld();
-    const service = w.fake.withSession({ principal: "service", org_id: null, store_id: null, user_id: null, terminal_id: null });
-    const id = "00000000-0000-4000-8000-000000000001";
-    await service.rpc("auth_user_link", { p_kind: "user", p_row_id: w.people.MM, p_auth_user_id: id, p_request_id: crypto.randomUUID() });
-    await service.rpc("auth_user_link", { p_kind: "passkey", p_row_id: w.people.MM, p_auth_user_id: id, p_request_id: crypto.randomUUID() });
+    await link(w, w.people.MM, true);
+    asOwner(w);
+    const mm = await row("Mara Manager");
+    expect(within(mm).queryByRole("button", { name: "Re-send invite" })).toBeNull();
+    expect(within(mm).getByRole("button", { name: "Send reset" })).toBeTruthy();
+  });
+
+  it("A-114 — on a stale screen, the enrolled refusal's text points at Send reset", async () => {
+    const w = await makeWorld();
     const { user, actions } = asOwner(w);
     const mm = await row("Mara Manager");
+    await link(w, w.people.MM, true); // enrolled after the list was read
     await user.click(within(mm).getByRole("button", { name: "Re-send invite" }));
     expect((await within(mm).findByRole("alert")).textContent).toBe("Mara Manager has already enrolled a passkey. Use Send reset instead.");
     expect(actions.auth.calls).toEqual([]);
+  });
+
+  it("A-114 (sr-talbot's interim, 2026-11-29) — Auth already holds the address: the row says it cannot be used, and nothing else is sent", async () => {
+    const w = await makeWorld();
+    const { user, actions } = asOwner(w);
+    actions.auth.users.set("mm@wx.test", "elsewhere");
+    const mm = await row("Mara Manager");
+    await user.click(within(mm).getByRole("button", { name: "Re-send invite" }));
+    expect((await within(mm).findByRole("alert")).textContent).toBe("That email address cannot be used for an invite.");
+    expect(actions.auth.methods()).toEqual(["invite"]);
+  });
+});
+
+describe("M-04 d30 — a store's till shows that Store's people", () => {
+  it("M-04 d30 — at Hot Wax's till, Bea Bright (Cold Wax only) is not listed; Hot Wax's people are", async () => {
+    const w = await makeWorld();
+    const { user } = atTill(w);
+    await press(user, "9999");
+    await row("Jo Doe");
+    expect(screen.queryByRole("region", { name: "Bea Bright" })).toBeNull();
+  });
+});
+
+describe("M-04 d51 with M-04 d32 — at the till, Assign's PIN clash does not advise Set PIN, which the till does not offer", () => {
+  // Read from the wording module directly: Assign has no row to act on at a till
+  // (it shows only its Store's people and names only its Store), so a stale
+  // screen or a later change is the only way the clash could arrive there.
+  it("M-04 d51 — the clash text on a store session points at a personal session", async () => {
+    const { wording } = await import("@/components/refusals/wording");
+    const text = wording("assign", { key: "pin_clash", detail: null }, "Max Mode", "store");
+    expect(text).toBe("Their PIN is in use at that Store. A different PIN is set on a personal session: sign in as yourself on a phone or laptop.");
+    expect(text).not.toMatch(/Set them/);
+    expect(wording("assign", { key: "pin_clash", detail: null }, "Max Mode", "person")).toBe("Their PIN is in use at that Store. Set them a different PIN first.");
+  });
+});
+
+describe("A-91 not all-or-nothing — a Server Action call that rejects (network, a 500) is never silent: the screen cannot know whether it committed", () => {
+  it("A-91 — Add committed but its answer was lost: the screen says so and reads the list again, where the person shows", async () => {
+    const w = await makeWorld();
+    const { user } = open(w, w.fake.withSession(personSession(w.org_id, w.owner, w.storeA)), personShell(olive(w), w.storeA), (a) => ({
+      ...a,
+      add: async (i) => {
+        await a.add(i);
+        throw new Error("the response was lost");
+      },
+    }));
+    await screen.findByRole("heading", { name: "Users" });
+    await fillAdd(user, { name: "Nia New", initials: "NN", stores: ["Hot Wax"] });
+    await user.click(within(addForm()).getByRole("button", { name: "Add" }));
+    expect((await within(addForm()).findByRole("alert")).textContent).toBe("Could not confirm — check the list before trying again.");
+    expect(await row("Nia New")).toBeTruthy();
+  });
+
+  it("A-91 — a row's Send reset rejecting says the same", async () => {
+    const w = await makeWorld();
+    await link(w, w.people.MM);
+    const { user } = open(w, w.fake.withSession(personSession(w.org_id, w.owner, w.storeA)), personShell(olive(w), w.storeA), (a) => ({
+      ...a,
+      sendReset: async () => {
+        throw new Error("500");
+      },
+    }));
+    const mm = await row("Mara Manager");
+    await user.click(within(mm).getByRole("button", { name: "Send reset" }));
+    expect((await within(await row("Mara Manager")).findByRole("alert")).textContent).toBe("Could not confirm — check the list before trying again.");
   });
 });
 

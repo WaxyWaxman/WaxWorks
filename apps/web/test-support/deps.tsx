@@ -66,7 +66,7 @@ export function fakeReader(client: FakeClient): Reader {
     async people() {
       return client.inspect().users.filter((u) => u.org_id === session()?.org_id).map((u) => ({
         user_id: u.user_id, display_name: u.display_name, initials: u.initials, role: u.role, email: u.email,
-        active: u.active, store_ids: [...u.store_ids], enrolled: u.passkey_enrolled_at !== null,
+        active: u.active, store_ids: [...u.store_ids], enrolled: u.passkey_enrolled_at !== null, linked: u.auth_user_id !== null,
       }));
     },
     async stores() {

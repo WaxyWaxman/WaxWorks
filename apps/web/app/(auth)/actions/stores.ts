@@ -3,7 +3,7 @@
 // The password goes from the Owner's form to the Auth call and never to a
 // definer function or a log (conventions §5, A-93).
 import type { StoreAccountResetInput, StoreCreateInput } from "@waxworks/contracts";
-import { createStore, resetStoreAccount } from "@/lib/admin/actions";
+import { createStore, resetStoreAccount } from "@/lib/auth-acts/actions";
 import { actionDeps } from "./deps";
 
 export async function createStoreAction(input: StoreCreateInput & { password: string }) {

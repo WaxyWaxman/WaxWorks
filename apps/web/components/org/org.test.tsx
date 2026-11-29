@@ -31,14 +31,17 @@ const personShell = (holder: Actor, storeId: string | null): ShellValue => ({ ki
 
 type Screen = "create" | "list";
 
-function open(w: World, client: FakeClient, shell: ShellValue, which: Screen, auth: FakeAuth = createFakeAuth()) {
+type Acts = ReturnType<typeof testActions>["stores"];
+
+function open(w: World, client: FakeClient, shell: ShellValue, which: Screen, auth: FakeAuth = createFakeAuth(), tamper?: (a: Acts) => Acts) {
   const rec = recording(client);
   const actions = testActions(rec.client, w.fake);
+  const acts = tamper ? tamper(actions.stores) : actions.stores;
   renderWith(makeDeps({ wax: rec.client, reader: fakeReader(client), auth }), (
     <ShellContext.Provider value={shell}>
       <ManagerLine area="The Organization">
         <OwnerOnly act="Administering the Organization">
-          {which === "create" ? <CreateStore action={actions.stores.create} /> : <StoresList actions={{ reset: actions.stores.reset }} />}
+          {which === "create" ? <CreateStore action={acts.create} /> : <StoresList actions={{ reset: acts.reset }} />}
         </OwnerOnly>
       </ManagerLine>
     </ShellContext.Provider>
@@ -218,5 +221,62 @@ describe("E-01 d43 with E-01 d36 — on a personal session the Store an Owner cr
     await waitFor(() => expect(auth.methods()).toEqual([]));
     expect(auth.current).toEqual(w.storeClaims);
     expect(screen.queryByRole("button", { name: "Go to Warm Wax" })).toBeNull();
+  });
+});
+
+describe("O-01 d3 with A-168 (a) — the password changed but the sign-out failed: said so, and a retry is safe", () => {
+  it("O-01 d3 — not_signed_out reads: password changed; terminals not signed out — reset again", async () => {
+    const w = await makeWorld();
+    const { user, actions } = open(w, ownerAt(w, w.storeA), personShell(olive(w), w.storeA), "list");
+    await actions.stores.reset({ p_actor_user_id: w.owner, p_actor_initials: null, p_terminal_id: null, p_manager_pin: null, p_store_id: w.storeA, password: "first-pass" });
+    actions.auth.failing.signOutEverywhere = "over_request_rate_limit";
+    const a = await screen.findByRole("region", { name: "Hot Wax" });
+    await user.click(within(a).getByRole("button", { name: "Reset store account" }));
+    await user.type(within(a).getByLabelText("New store account password"), "second-pass");
+    await user.click(within(a).getByRole("button", { name: "Reset" }));
+    expect((await within(a).findByRole("alert")).textContent).toBe("The store account password is changed, but the terminals of Hot Wax were not signed out. Reset again.");
+  });
+});
+
+describe("A-169 with O-01 d15 — a store account not made, or made and refused by the write-back and deleted: no store account yet, and the reset creates it", () => {
+  it("A-169 — Create Store: no store account yet, the reset creates it", async () => {
+    const w = await makeWorld();
+    const { user, actions } = open(w, ownerAt(w, w.storeA), personShell(olive(w), w.storeA), "create");
+    actions.auth.failing.createUser = "unexpected_failure";
+    await fillStore(user, { name: "Warm Wax", email: "c@wx.test", password: "pw-123456" });
+    await user.click(screen.getByRole("button", { name: "Create Store" }));
+    expect(await screen.findByText("Warm Wax has no store account yet. The store account reset on the Stores list creates it.")).toBeTruthy();
+  });
+});
+
+describe("A-91 not all-or-nothing — a rejected Server Action call is never silent (a committed Create Store whose answer was lost must not invite a second)", () => {
+  it("A-91 — Create Store committed, its answer lost: could not confirm, check the list", async () => {
+    const w = await makeWorld();
+    const { user } = open(w, ownerAt(w, w.storeA), personShell(olive(w), w.storeA), "create", createFakeAuth(), (a) => ({
+      ...a,
+      create: async (i) => {
+        await a.create(i);
+        throw new Error("the response was lost");
+      },
+    }));
+    await fillStore(user, { name: "Warm Wax", email: "c@wx.test", password: "pw-123456" });
+    await user.click(screen.getByRole("button", { name: "Create Store" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not confirm — check the list before trying again.");
+    expect(screen.getByRole("link", { name: "Stores" }).getAttribute("href")).toBe("/stores");
+  });
+
+  it("A-91 — the reset rejecting: could not confirm, and the list is read again", async () => {
+    const w = await makeWorld();
+    const { user } = open(w, ownerAt(w, w.storeA), personShell(olive(w), w.storeA), "list", createFakeAuth(), (a) => ({
+      ...a,
+      reset: async () => {
+        throw new Error("500");
+      },
+    }));
+    const a = await screen.findByRole("region", { name: "Hot Wax" });
+    await user.click(within(a).getByRole("button", { name: "Reset store account" }));
+    await user.type(within(a).getByLabelText("New store account password"), "pw-123456");
+    await user.click(within(a).getByRole("button", { name: "Reset" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not confirm — check the list before trying again.");
   });
 });

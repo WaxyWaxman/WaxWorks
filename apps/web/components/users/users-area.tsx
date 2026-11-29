@@ -15,20 +15,20 @@
 // through their Server Actions (A-91), passed in as `actions`.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  session_select_store, user_assign, user_deactivate, user_set_pin, user_unassign,
+  user_assign, user_deactivate, user_set_pin, user_unassign,
   type UserAddInput, type UserInviteResendInput, type UserResetRequestInput,
 } from "@waxworks/contracts";
-import type { addPerson, resendInvite, Refusal, sendReset } from "@/lib/admin/actions";
-import { refusalOf } from "@/lib/wax/refusal";
+import type { addPerson, resendInvite, Refusal, sendReset } from "@/lib/auth-acts/actions";
+import { keyedRefusal } from "@/lib/wax/refusal";
 import { useDeps } from "@/lib/wax/deps";
 import type { Person } from "@/lib/wax/reader";
+import { namedStores, type NamedStore } from "@/lib/wax/named-stores";
 import type { Role } from "@/lib/session/actor";
-import { personalHeader } from "@/lib/session/personal-header";
 import { useShell } from "@/components/shell/shell-context";
 import { useCrossing } from "@/components/pin/manager-line";
-import { useManagerHeader } from "@/components/pin/manager-header";
+import { useManagerHeader, type ManagerHeader } from "@/components/pin/manager-header";
 import { Button } from "@/components/ui/button";
-import { endsCrossing, wording, type Act } from "./wording";
+import { answerOrRelock, resendText, UNCONFIRMED, type Act } from "@/components/refusals/wording";
 
 export interface PeopleActions {
   add(input: UserAddInput): ReturnType<typeof addPerson>;
@@ -36,22 +36,11 @@ export interface PeopleActions {
   resendInvite(input: UserInviteResendInput): ReturnType<typeof resendInvite>;
 }
 
-interface NamedStore {
-  store_id: string;
-  trading_name: string;
-}
-
 type Message = { kind: "alert" | "status"; text: string } | null;
 
 const ROLE_LABEL: Record<Role, string> = { employee: "Employee", manager: "Manager", owner: "Owner" };
 const PIN = /^[0-9]{4}$/;
 const digits = (v: string) => v.replace(/[^0-9]/g, "");
-
-/** A refusal from a wrapper call, as the Server Actions return theirs. */
-function caught(e: unknown): Refusal {
-  const r = refusalOf(e);
-  return r ? { key: r.key, detail: r.detail ?? null } : { key: "rpc_failed", detail: null };
-}
 
 export function UsersArea({ actions }: { actions: PeopleActions }) {
   const shell = useShell();
@@ -63,15 +52,7 @@ export function UsersArea({ actions }: { actions: PeopleActions }) {
   const [failed, setFailed] = useState(false);
 
   const holderId = shell.kind === "person" ? shell.holder.user_id : null;
-  const read = useCallback(() => Promise.all([
-    reader.people(),
-    // The Stores this session may name: on a personal session the pick's own
-    // list — an Owner any active Store, a Manager their own (E-01 d27); on a
-    // store session the Store in session, the only Store row it may read (§5).
-    holderId
-      ? session_select_store(wax, { ...personalHeader(holderId), p_store_id: null }).then((r) => r.stores)
-      : reader.stores().then((r) => r.map((s) => ({ store_id: s.store_id, trading_name: s.trading_name }))),
-  ]), [reader, wax, holderId]);
+  const read = useCallback(() => Promise.all([reader.people(), namedStores(wax, reader, holderId)]), [reader, wax, holderId]);
 
   const apply = useCallback(([all, named]: [Person[], NamedStore[]]) => {
     setPeople(all);
@@ -101,11 +82,10 @@ export function UsersArea({ actions }: { actions: PeopleActions }) {
 
   /** Words a refusal; re-locks the line where the crossing no longer opens it (A-140). Null once re-locked. */
   const answer = useCallback((act: Act, r: Refusal, subject?: string): string | null => {
-    const text = wording(act, r, subject);
-    if (endsCrossing(r) && crossing.relock(`${text} Cross the manager-only line again.`)) return null;
-    void load();
+    const text = answerOrRelock(crossing, act, r, subject, shell.kind);
+    if (text !== null) void load();
     return text;
-  }, [crossing, load]);
+  }, [crossing, load, shell.kind]);
 
   const ctx: RowContext = { shell: shell.kind, isOwner, byStores, stores, storeName, header, answer, reload: load, actions };
 
@@ -202,6 +182,10 @@ function AddPerson({ ctx, storeId }: { ctx: RowContext; storeId: string | null }
         setMessage({ kind: "status", text: `${added} was added, but the invite email did not go.` });
         if (ctx.isOwner) setResend({ user_id: r.user_id, name: added });
       }
+    } catch {
+      // A-91 not all-or-nothing: the Server Action rejected, and whether it committed is unknown.
+      setMessage({ kind: "alert", text: UNCONFIRMED });
+      void ctx.reload();
     } finally {
       setBusy(false);
     }
@@ -211,14 +195,19 @@ function AddPerson({ ctx, storeId }: { ctx: RowContext; storeId: string | null }
     if (!resend) return;
     const h = await ctx.header();
     if (!h) return;
-    const r = await ctx.actions.resendInvite({ ...h, p_user_id: resend.user_id });
-    if (!r.ok) {
-      const text = ctx.answer("resendInvite", r.refusal, resend.name);
-      if (text) setMessage({ kind: "alert", text });
-      return;
+    try {
+      const r = await ctx.actions.resendInvite({ ...h, p_user_id: resend.user_id });
+      if (!r.ok) {
+        const text = ctx.answer("resendInvite", r.refusal, resend.name);
+        if (text) setMessage({ kind: "alert", text });
+        return;
+      }
+      setMessage(resendText(r.invite));
+      if (r.invite === "sent") setResend(null);
+    } catch {
+      setMessage({ kind: "alert", text: UNCONFIRMED });
+      void ctx.reload();
     }
-    setMessage({ kind: "status", text: r.invite === "sent" ? "The invite was sent again." : r.invite === "unusable" ? "That email address cannot be used for an invite." : "The invite email did not go. Try again." });
-    if (r.invite === "sent") setResend(null);
   };
 
   return (
@@ -293,13 +282,14 @@ function PersonRow({ p, ctx }: { p: Person; ctx: RowContext }) {
   const unassignable = canAssign ? p.store_ids.filter((s) => ctx.isOwner || ctx.byStores.includes(s)) : [];
   // M-04 d51: never at the till; M-04 d28: never an Employee; M-04 d50: an Owner any Manager's or Owner's, a Manager a Manager's who shares a Store.
   const canSetPin = ctx.shell === "person" && p.role !== "employee" && (ctx.isOwner || (p.role === "manager" && shares));
-  // A-114: Owner-only, on a Manager's or Owner's row.
+  // A-114: Owner-only, on a Manager's or Owner's row; M-04 d43: no Re-send invite once they have enrolled.
   const canLink = ctx.isOwner && p.role !== "employee";
+  const canResend = canLink && !p.enrolled;
   // M-04 d54: what cannot apply to a deactivated person is greyed out.
   const off = !p.active;
   const selected = assignable.some((s) => s.store_id === target) ? target : (assignable[0]?.store_id ?? "");
 
-  const run = async (act: Act, call: (h: NonNullable<Awaited<ReturnType<RowContext["header"]>>>) => Promise<Message | Refusal>) => {
+  const run = async (act: Act, call: (h: ManagerHeader) => Promise<Message | Refusal>) => {
     if (busy) return;
     setBusy(true);
     setMessage(null);
@@ -314,18 +304,22 @@ function PersonRow({ p, ctx }: { p: Person; ctx: RowContext }) {
       }
       setMessage(out);
       void ctx.reload();
+    } catch {
+      // A-91 not all-or-nothing: a Server Action rejected, and whether it committed is unknown.
+      setMessage({ kind: "alert", text: UNCONFIRMED });
+      void ctx.reload();
     } finally {
       setBusy(false);
     }
   };
 
-  const wrapper = (act: Act, call: (h: NonNullable<Awaited<ReturnType<RowContext["header"]>>>) => Promise<unknown>, done: string) =>
+  const wrapper = (act: Act, call: (h: ManagerHeader) => Promise<unknown>, done: string) =>
     run(act, async (h) => {
       try {
         await call(h);
         return { kind: "status", text: done };
       } catch (e) {
-        return caught(e);
+        return keyedRefusal(e);
       }
     });
 
@@ -343,23 +337,28 @@ function PersonRow({ p, ctx }: { p: Person; ctx: RowContext }) {
         setSettingPin(false);
         return { kind: "status", text: "PIN set." };
       } catch (e) {
-        return caught(e);
+        return keyedRefusal(e);
       }
     });
   };
 
-  const reset = () => void run("sendReset", async (h) => {
-    const r = await ctx.actions.sendReset({ ...h, p_user_id: p.user_id });
-    if (!r.ok) return r.refusal;
-    return r.sent ? { kind: "status", text: "A re-enrolment link was sent." } : { kind: "alert", text: "The link did not go. Try again." };
-  });
+  const reset = () => {
+    // Finding 15: Auth's recovery answers success for an address it does not
+    // hold, so on a row with no Auth user a "sent" would be false. Nothing goes.
+    if (!p.linked) {
+      setMessage({ kind: "status", text: `${p.display_name} has not accepted an invite yet, so there is nothing to reset. Use Re-send invite.` });
+      return;
+    }
+    void run("sendReset", async (h) => {
+      const r = await ctx.actions.sendReset({ ...h, p_user_id: p.user_id });
+      if (!r.ok) return r.refusal;
+      return r.sent ? { kind: "status", text: "A re-enrolment link was sent." } : { kind: "alert", text: "The link did not go. Try again." };
+    });
+  };
 
   const reinvite = () => void run("resendInvite", async (h) => {
     const r = await ctx.actions.resendInvite({ ...h, p_user_id: p.user_id });
-    if (!r.ok) return r.refusal;
-    return r.invite === "sent" ? { kind: "status", text: "The invite was sent again." }
-      : r.invite === "unusable" ? { kind: "alert", text: "That email address cannot be used for an invite." }
-      : { kind: "alert", text: "The invite email did not go. Try again." };
+    return r.ok ? resendText(r.invite) : r.refusal;
   });
 
   return (
@@ -374,7 +373,7 @@ function PersonRow({ p, ctx }: { p: Person; ctx: RowContext }) {
         {canDeactivate && !confirming && <Button type="button" variant="outline" size="sm" disabled={off || busy} onClick={() => setConfirming(true)}>Deactivate</Button>}
         {canSetPin && !settingPin && <Button type="button" variant="outline" size="sm" disabled={off || busy} onClick={() => setSettingPin(true)}>Set PIN</Button>}
         {canLink && <Button type="button" variant="outline" size="sm" disabled={off || busy} onClick={reset}>Send reset</Button>}
-        {canLink && <Button type="button" variant="outline" size="sm" disabled={off || busy} onClick={reinvite}>Re-send invite</Button>}
+        {canResend && <Button type="button" variant="outline" size="sm" disabled={off || busy} onClick={reinvite}>Re-send invite</Button>}
         {unassignable.map((s) => (
           <Button key={s} type="button" variant="outline" size="sm" disabled={busy}
             onClick={() => void wrapper("unassign", (h) => user_unassign(wax, { ...h, p_user_id: p.user_id, p_store_id: s }), `Unassigned from ${ctx.storeName(s)}.`)}>

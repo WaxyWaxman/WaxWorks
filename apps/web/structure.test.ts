@@ -76,7 +76,7 @@ describe("A-91 — the service-role key is read only in a server-side handler an
     for (const p of depsImporters) expect(directive(join(root, p)), p).toBe("use server");
   });
 
-  it("M-04-U-M1 row 24, A-91 — every Auth admin call is the service module's: no other source file names supabase-js's admin API", () => {
+  it("A-91 — every Auth admin call is the service module's: no other source file names supabase-js's admin API (M-04-U-M1 row 24)", () => {
     const admin = source.filter((p) => /auth\.admin\b|\badmin\(\)\./.test(text.get(p) ?? "")).map(rel);
     expect(admin).toEqual(["lib/supabase/service.ts"]);
   });
@@ -166,7 +166,7 @@ describe("A-2 — till screens are client components; back-office screens are se
   });
 });
 
-describe("M-04-U-M1 row 37 — A-2 with conventions §4 and §7: the Users area, Create Store and Create Organization sit in the route group that renders them", () => {
+describe("A-2 with conventions §4 and §7 — the Users area, Create Store and Create Organization sit in the route group that renders them (M-04-U-M1 row 37)", () => {
   it.each([
     "app/(back)/users/page.tsx",
     "app/(back)/users/layout.tsx",
@@ -191,9 +191,9 @@ describe("M-04-U-M1 row 37 — A-2 with conventions §4 and §7: the Users area,
   });
 });
 
-describe("M-04-U-M1 row 38 — A-98: every screen takes its WaxClient and Auth port from the composition root", () => {
+describe("A-98 — every screen takes its WaxClient and Auth port from the composition root (M-04-U-M1 row 38)", () => {
   it("A-98 — the new screens import no Supabase module and read no process.env", () => {
-    const screens = source.filter((p) => /^components\/(users|org|admin)\//.test(rel(p)));
+    const screens = source.filter((p) => /^components\/(users|org|admin|refusals)\//.test(rel(p)));
     expect(screens.length).toBeGreaterThan(4);
     for (const p of screens) {
       const src = text.get(p) ?? "";

@@ -16,15 +16,15 @@
 // store account out — every terminal of that Store at once (E-01 d24).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { session_select_store, type StoreAccountResetInput } from "@waxworks/contracts";
-import type { resetStoreAccount } from "@/lib/admin/actions";
+import type { StoreAccountResetInput } from "@waxworks/contracts";
+import type { resetStoreAccount } from "@/lib/auth-acts/actions";
 import { useDeps } from "@/lib/wax/deps";
 import type { StoreIdentity } from "@/lib/wax/reader";
-import { personalHeader } from "@/lib/session/personal-header";
+import { namedStores } from "@/lib/wax/named-stores";
 import { useShell } from "@/components/shell/shell-context";
 import { useCrossing } from "@/components/pin/manager-line";
 import { useManagerHeader } from "@/components/pin/manager-header";
-import { endsCrossing, wording } from "@/components/users/wording";
+import { answerOrRelock, UNCONFIRMED } from "@/components/refusals/wording";
 import { CREATE_STORE } from "@/lib/routes";
 import { Button } from "@/components/ui/button";
 
@@ -40,10 +40,7 @@ export function StoresList({ actions }: { actions: StoresActions }) {
   const holderId = shell.kind === "person" ? shell.holder.user_id : null;
 
   const read = useCallback(async (): Promise<StoreIdentity[]> => {
-    const readable = await reader.stores();
-    const named = holderId
-      ? (await session_select_store(wax, { ...personalHeader(holderId), p_store_id: null })).stores
-      : readable.map((s) => ({ store_id: s.store_id, trading_name: s.trading_name }));
+    const [readable, named] = await Promise.all([reader.stores(), namedStores(wax, reader, holderId)]);
     return named.map((n) => readable.find((r) => r.store_id === n.store_id)
       ?? { store_id: n.store_id, trading_name: n.trading_name, store_number: null, position: null, store_account_email: null });
   }, [reader, wax, holderId]);
@@ -56,6 +53,8 @@ export function StoresList({ actions }: { actions: StoresActions }) {
     };
   }, [read]);
 
+  const reload = useCallback(() => read().then(setStores, () => setFailed(true)), [read]);
+
   return (
     <main className="mx-auto mt-8 flex w-full max-w-2xl flex-col gap-4 p-4">
       <div className="flex items-baseline gap-3">
@@ -64,12 +63,13 @@ export function StoresList({ actions }: { actions: StoresActions }) {
       </div>
       {failed && <p role="alert" className="text-sm text-destructive">The Stores could not be read. Try again.</p>}
       {stores === null && !failed && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {stores?.map((s) => <StoreRow key={s.store_id} store={s} actions={actions} />)}
+      {stores?.map((s) => <StoreRow key={s.store_id} store={s} actions={actions} reload={reload} />)}
     </main>
   );
 }
 
-function StoreRow({ store, actions }: { store: StoreIdentity; actions: StoresActions }) {
+function StoreRow({ store, actions, reload }: { store: StoreIdentity; actions: StoresActions; reload(): Promise<void> }) {
+  const shell = useShell();
   const crossing = useCrossing();
   const header = useManagerHeader("Reset store account");
   const [open, setOpen] = useState(false);
@@ -88,16 +88,24 @@ function StoreRow({ store, actions }: { store: StoreIdentity; actions: StoresAct
     try {
       const h = await header();
       if (!h) return;
-      const r = await actions.reset({ ...h, p_store_id: store.store_id, password: typed });
+      let r: Awaited<ReturnType<StoresActions["reset"]>>;
+      try {
+        r = await actions.reset({ ...h, p_store_id: store.store_id, password: typed });
+      } catch {
+        // A-91 not all-or-nothing: whether the password changed is unknown.
+        setMessage({ kind: "alert", text: UNCONFIRMED });
+        void reload();
+        return;
+      }
       if (!r.ok) {
-        const text = wording("resetStore", r.refusal);
-        if (endsCrossing(r.refusal) && crossing.relock(`${text} Cross the manager-only line again.`)) return;
-        setMessage({ kind: "alert", text });
+        const text = answerOrRelock(crossing, "resetStore", r.refusal, undefined, shell.kind);
+        if (text !== null) setMessage({ kind: "alert", text });
         return;
       }
       setOpen(false);
       setMessage(
         r.account === "reset" ? { kind: "status", text: `The store account password is changed, and every terminal of ${store.trading_name} is signed out.` }
+          : r.account === "not_signed_out" ? { kind: "alert", text: `The store account password is changed, but the terminals of ${store.trading_name} were not signed out. Reset again.` }
           : r.account === "created" ? { kind: "status", text: "The store account was created." }
           : r.account === "unusable" ? { kind: "alert", text: "That store account email cannot be used. Ask WaxWorks to correct it." }
           : { kind: "alert", text: "The store account could not be changed. Try again." },

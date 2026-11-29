@@ -8,27 +8,13 @@
 // own session, then the Auth invite, then auth_user_link (A-91). The Owner has
 // no Store; their first sign-in lands on Create Store (E-01 d36).
 import { useState, type FormEvent } from "react";
-import type { createOrganization } from "@/lib/admin/actions";
+import type { createOrganization } from "@/lib/auth-acts/actions";
 import type { OrganizationCreateInput } from "@waxworks/contracts";
+import { UNCONFIRMED, wording } from "@/components/refusals/wording";
 import { useSysadminActor } from "./admin-shell";
 import { Button } from "@/components/ui/button";
 
 export type CreateOrganizationAction = (input: OrganizationCreateInput) => ReturnType<typeof createOrganization>;
-
-type Refusal = { key: string; detail: string | null };
-
-function words(r: Refusal): string {
-  switch (r.key) {
-    case "role_refused":
-    case "actor_mismatch":
-      return "Only an active System Administrator can create an Organization.";
-    case "invalid_input":
-    case "email_required":
-      return "Check the fields: the Organization's name, the first Owner's name and a valid email are needed.";
-    default:
-      return "The Organization was not created. Try again.";
-  }
-}
 
 export function CreateOrganization({ action }: { action: CreateOrganizationAction }) {
   const actor = useSysadminActor();
@@ -50,19 +36,22 @@ export function CreateOrganization({ action }: { action: CreateOrganizationActio
     try {
       const r = await action({ p_actor_user_id: actor, p_name: name.trim(), p_owner_name: owner.trim(), p_owner_email: email.trim() });
       if (!r.ok) {
-        setError(words(r.refusal));
+        setError(wording("createOrganization", r.refusal));
         return;
       }
       const org = name.trim();
       const who = owner.trim();
       setDone(
         r.invite === "sent" ? `Created ${org}. ${who} was sent an invite.`
-        : r.invite === "unusable" ? `Created ${org}, but that email cannot be used for an invite: it already belongs to a WaxWorks account.`
+        : r.invite === "unusable" ? `Created ${org}, but that email cannot be used for an invite: it is already in use.`
         : `Created ${org}, but the invite to ${who} did not go.`,
       );
       setName("");
       setOwner("");
       setEmail("");
+    } catch {
+      // A-91 not all-or-nothing: whether the Organization was created is unknown.
+      setError(UNCONFIRMED);
     } finally {
       setBusy(false);
     }

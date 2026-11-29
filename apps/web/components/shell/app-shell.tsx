@@ -48,10 +48,6 @@ export function AppShell({ storeScoped, children }: { storeScoped: boolean; chil
     if (signedOut) router.replace(SIGN_IN);
   }, [signedOut, router]);
 
-  // E-01 d5, d24: a staff session lives on one store session only. Claims that
-  // are anything else — none (a dropped or signed-out session), a personal
-  // session, an enrolment — end the held one, so a later store session at the
-  // same Store never inherits it.
   // S-01 d1, d4: a System Administrator's session lands in the administration
   // area, not the Store pick; nothing of any Store is drawn for it.
   const sysadmin = state.status === "ready" && claims?.principal === "sysadmin";
@@ -59,6 +55,10 @@ export function AppShell({ storeScoped, children }: { storeScoped: boolean; chil
     if (sysadmin) router.replace(ADMIN);
   }, [sysadmin, router]);
 
+  // E-01 d5, d24: a staff session lives on one store session only. Claims that
+  // are anything else — none (a dropped or signed-out session), a personal
+  // session, an enrolment — end the held one, so a later store session at the
+  // same Store never inherits it.
   const notStore = state.status === "ready" && claims?.principal !== "store";
   useEffect(() => {
     if (notStore) sessions.end();

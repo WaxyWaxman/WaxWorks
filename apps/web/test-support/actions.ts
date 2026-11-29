@@ -3,7 +3,7 @@
 // service role over the same state — a fake Auth admin port and a spy log.
 import type { WaxClient } from "@waxworks/contracts";
 import type { FakeClient } from "@waxworks/contracts/fake";
-import { addPerson, createOrganization, createStore, resendInvite, resetStoreAccount, sendReset, type ActionDeps } from "@/lib/admin/actions";
+import { addPerson, createOrganization, createStore, resendInvite, resetStoreAccount, sendReset, type ActionDeps } from "@/lib/auth-acts/actions";
 import { createFakeAuthAdmin, spyLog, type FakeAuthAdmin } from "./fake-auth-admin";
 
 const SERVICE = { principal: "service" as const, org_id: null, store_id: null, user_id: null, terminal_id: null };

@@ -26,6 +26,8 @@ export interface Person {
   store_ids: string[];
   /** users.passkey_enrolled_at is set (A-117): Re-send invite is refused once it is. */
   enrolled: boolean;
+  /** users.auth_user_id is set (A-114): an invite was accepted, so there is an Auth user a reset link can reach. */
+  linked: boolean;
 }
 
 /**
