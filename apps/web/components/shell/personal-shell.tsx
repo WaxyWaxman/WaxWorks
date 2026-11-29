@@ -20,6 +20,7 @@ import { CREATE_STORE, SIGN_IN } from "@/lib/routes";
 import { ShellContext, type ShellValue } from "./shell-context";
 import { StorePicker, type PickableStore } from "./store-picker";
 import { OwnerSetup } from "./owner-setup";
+import { Button } from "@/components/ui/button";
 
 interface Loaded {
   me: Me;
@@ -81,15 +82,23 @@ export function PersonalShell({ claims, storeScoped, children }: { claims: Claim
     [holder, store, identify],
   );
 
-  if (state.status === "loading") return <p className="p-4 text-sm text-muted-foreground">Loading…</p>;
-  if (state.status === "failed" || !ready || !value) return <p className="p-4 text-sm">This session could not be loaded. Sign in again.</p>;
-  if (gated) return <OwnerSetup userId={userId} needsInitials={needsInitials} needsPin={needsPin} onDone={() => setSetupDone(true)} />;
-  if (toCreateStore) return null;
-
+  // E-01 d27: a personal session never lapses, so every state below offers this.
   const signOut = async () => {
     await auth.signOut();
     router.replace(SIGN_IN);
   };
+
+  if (state.status === "loading") return <p className="p-4 text-sm text-muted-foreground">Loading…</p>;
+  if (state.status === "failed" || !ready || !value) {
+    return (
+      <div className="flex items-center gap-3 p-4 text-sm">
+        <p>This session could not be loaded. Sign in again.</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => void signOut()}>Sign out</Button>
+      </div>
+    );
+  }
+  if (gated) return <OwnerSetup userId={userId} needsInitials={needsInitials} needsPin={needsPin} onDone={() => setSetupDone(true)} onSignOut={() => void signOut()} />;
+  if (toCreateStore) return null;
 
   const pickerNeeded = storeScoped && !store;
   return (

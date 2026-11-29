@@ -11,14 +11,17 @@
 import { useState } from "react";
 import { ContractError, user_correct, user_set_pin } from "@waxworks/contracts";
 import { useDeps } from "@/lib/wax/deps";
+import { Button } from "@/components/ui/button";
 
 const header = (user_id: string) => ({ p_actor_user_id: user_id, p_actor_initials: null, p_terminal_id: null, p_manager_pin: null });
 
-export function OwnerSetup({ userId, needsInitials, needsPin, onDone }: {
+export function OwnerSetup({ userId, needsInitials, needsPin, onDone, onSignOut }: {
   userId: string;
   needsInitials: boolean;
   needsPin: boolean;
   onDone(): void;
+  /** E-01 d27: a personal session has no lapse, so an Owner stuck on a clash can still leave. */
+  onSignOut(): void;
 }) {
   const { wax } = useDeps();
   const [initialsDone, setInitialsDone] = useState(!needsInitials);
@@ -83,6 +86,7 @@ export function OwnerSetup({ userId, needsInitials, needsPin, onDone }: {
         </form>
       ))}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <Button type="button" variant="outline" className="self-start" onClick={onSignOut}>Sign out</Button>
     </main>
   );
 }

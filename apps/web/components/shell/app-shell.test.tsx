@@ -319,3 +319,31 @@ describe("E-01 d24 — with no session the shell sends the browser to sign-in", 
 afterEach(() => {
   vi.useRealTimers();
 });
+
+describe("E-01 d27 — a personal session has no lapse, so every state it can reach offers a sign-out (d41's forced step included)", () => {
+  it("E-01 d41 — the forced step offers Sign out, which ends the session and returns to sign-in", async () => {
+    const w = await makeWorld();
+    const auth = createFakeAuth({ ...w.ownerClaims, store_id: w.storeA });
+    const user = userEvent.setup();
+    renderWith(makeDeps({ wax: w.fake.withSession(personSession(w.org_id, w.owner, w.storeA)), auth, reader: readerFor(ownerMe(w, { initials: null }), false) }), (
+      <AppShell storeScoped><Screen /></AppShell>
+    ));
+    expect(await screen.findByRole("heading", { name: "Set your initials and PIN" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(auth.methods()).toContain("signOut"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/sign-in"));
+  });
+
+  it("E-01 d27 — the could-not-be-loaded state offers Sign out", async () => {
+    const w = await makeWorld();
+    const auth = createFakeAuth({ ...w.ownerClaims, store_id: w.storeA });
+    const user = userEvent.setup();
+    renderWith(makeDeps({ wax: w.fake.withSession(personSession(w.org_id, w.owner, w.storeA)), auth, reader: readerFor(null) }), (
+      <AppShell storeScoped><Screen /></AppShell>
+    ));
+    expect(await screen.findByText("This session could not be loaded. Sign in again.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(auth.methods()).toContain("signOut"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/sign-in"));
+  });
+});
