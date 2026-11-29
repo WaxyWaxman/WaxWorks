@@ -1,3 +1,4 @@
+import "server-only";
 // The service-role key (A-91, A-109: SUPABASE_SECRET_KEY) — read here and
 // nowhere else, and imported only by Server Actions ("use server" files). A
 // test holds that no client component reaches this module (order row 33). In

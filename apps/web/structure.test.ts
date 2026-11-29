@@ -72,6 +72,13 @@ describe("A-91 — the service-role key is read only in a server-side handler an
     expect(readers.map(rel)).toEqual(["lib/supabase/service.ts"]);
     for (const p of source) expect(text.get(p) ?? "").not.toMatch(/NEXT_PUBLIC_[A-Z_]*(SECRET|SERVICE)/);
   });
+
+  it("A-91 — the service-role module's first import is server-only, so Next refuses it in any client bundle", () => {
+    const first = (text.get(SERVICE) ?? "").match(/^\s*import\s[^;]*;|^\s*import\s+["'][^"']+["'];/m)?.[0] ?? "";
+    expect(first.trim()).toBe('import "server-only";');
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
+    expect(pkg.dependencies?.["server-only"]).toBeDefined();
+  });
 });
 
 describe("A-4 — a screen never calls supabase-js insert/update/delete; every write goes through a contracts wrapper (conventions §4)", () => {
