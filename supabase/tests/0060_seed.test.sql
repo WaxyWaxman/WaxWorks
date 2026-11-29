@@ -166,9 +166,11 @@ create function pg_temp.mlog() returns table (action text, n bigint) language sq
 $$;
 select is((select count(*)::int from pg_temp.mlog() where action = 'pin_set'), 2,
   'M-04 d28, d35 - the seeded Manager''s log holds exactly two pin_set entries: user_add''s and user_set_pin''s');
-select ok(coalesce((select max(n) from pg_temp.mlog() where action = 'pin_set')
-                 > (select max(n) from pg_temp.mlog() where action = 'invite_sent'), false),
-  'M-04 d28, d50, d51 - the second pin_set comes after invite_sent: user_set_pin ran after user_add');
+-- Finding 17: the whole order, not only the last pin_set — user_add's before
+-- invite_sent, user_set_pin's after it.
+select is((select array_agg(action order by n) from pg_temp.mlog() where action in ('pin_set', 'invite_sent')),
+          array['pin_set', 'invite_sent', 'pin_set'],
+  'M-04 d28, d35, d50, d51 - pin_set, invite_sent, pin_set in that order: user_add''s PIN before the invite, user_set_pin''s after it');
 select is((select p.set_by from public.user_pins p where p.user_id = pg_temp.person('manager@seed.waxworks.test')), 'owner',
   'M-04 d50, d51 - the held PIN was set by an Owner (user_pins.set_by = owner)');
 
@@ -178,8 +180,9 @@ select is((select p.set_by from public.user_pins p where p.user_id = pg_temp.per
 create function pg_temp.seed_block1_claims() returns jsonb language sql immutable as $$
   select jsonb_build_object('role', 'sysadmin', 'sub', pg_temp.sysadmin(), 'principal', 'sysadmin')
 $$;
+-- Finding 25: role too — block 1 and the hook both set it.
 create function pg_temp.principal_shape(c jsonb) returns jsonb language sql immutable as $$
-  select jsonb_build_object('principal', c -> 'principal', 'org_id', c -> 'org_id',
+  select jsonb_build_object('role', c -> 'role', 'principal', c -> 'principal', 'org_id', c -> 'org_id',
                             'store_id', c -> 'store_id', 'user_id', c -> 'user_id')
 $$;
 -- The event Supabase Auth sends for the fabricated row signing in by passkey.
@@ -188,7 +191,7 @@ select is(pg_temp.principal_shape(authz.access_token_hook(jsonb_build_object(
             'claims', jsonb_build_object('sub', pg_temp.sysadmin(), 'role', 'authenticated',
                                          'amr', jsonb_build_array(jsonb_build_object('method', 'passkey'))))) -> 'claims'),
           pg_temp.principal_shape(pg_temp.seed_block1_claims()),
-  'A-101, A-87 - the access-token hook, fed the fabricated System Administrator''s event, issues the principal, org_id, store_id and user_id seed.sql block 1 sets');
+  'A-101, A-87 - the access-token hook, fed the fabricated System Administrator''s event, issues the role, principal, org_id, store_id and user_id seed.sql block 1 sets');
 
 -- Integration: the seeded PIN resolves to the seeded Manager at the seeded Store.
 -- The terminal is a fixture of this test only, rolled back.

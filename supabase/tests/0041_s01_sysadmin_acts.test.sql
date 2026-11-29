@@ -23,10 +23,14 @@ create temp table seeded_orgs as select id from public.organizations;
 -- M1 seed (row 18): excluding them below must not drop the guard on them, so their
 -- logs and their Users' logs are snapshotted here and asserted unchanged at the end
 -- — a stray entry this file's calls wrote onto a seeded row fails there.
-create temp table seeded_logs as
-  select 'organizations' tbl, o.id, o.log from public.organizations o where o.id in (select id from seeded_orgs)
-  union all
-  select 'users', u.id, u.log from public.users u where u.org_id in (select id from seeded_orgs);
+-- One reader for both the snapshot and the comparison, so they cannot drift apart.
+create function pg_temp.seeded_logs_now() returns jsonb language sql stable as $$
+  select coalesce(jsonb_agg(jsonb_build_array(x.tbl, x.id, x.log) order by x.tbl, x.id), '[]')
+    from (select 'organizations' tbl, o.id, o.log from public.organizations o where o.id in (select id from seeded_orgs)
+          union all
+          select 'users', u.id, u.log from public.users u where u.org_id in (select id from seeded_orgs)) x
+$$;
+create temp table seeded_logs as select pg_temp.seeded_logs_now() v;
 
 -- ── Fixture (S-01 D M1). The states the three act on, written by hand. ──────
 --
@@ -447,11 +451,7 @@ select ok(pg_temp.unchanged('e', pg_temp.org('e')), 'A-140 - nothing written the
 -- ════════════════════════════════════════════════════════════════════════════
 -- M1 seed row 18: the Organizations present before the fixture, untouched
 -- ════════════════════════════════════════════════════════════════════════════
-select is((select coalesce(jsonb_agg(jsonb_build_array(x.tbl, x.id, x.log) order by x.tbl, x.id), '[]')
-             from (select 'organizations' tbl, o.id, o.log from public.organizations o where o.id in (select id from seeded_orgs)
-                   union all
-                   select 'users', u.id, u.log from public.users u where u.org_id in (select id from seeded_orgs)) x),
-          (select coalesce(jsonb_agg(jsonb_build_array(l.tbl, l.id, l.log) order by l.tbl, l.id), '[]') from seeded_logs l),
+select is(pg_temp.seeded_logs_now(), (select v from seeded_logs),
   'A-90, S-01 - nothing this file''s calls did wrote onto an Organization present before the fixture, or onto its Users: their logs are as snapshotted');
 
 select * from finish();
