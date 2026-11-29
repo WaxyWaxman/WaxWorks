@@ -6,9 +6,14 @@ import type { AuthEvent, AuthFailure, AuthPort, AuthResult, LinkType } from "./p
 /** An Auth error or a WebAuthn one (a cancelled ceremony has no HTTP status). */
 type ErrorLike = { message: string; status?: number | undefined; name?: string };
 
-/** How an Auth error reads on screen. The hook's refusal arrives as 403 `no_principal` (A-122, A-125; tests/auth). */
+/**
+ * How an Auth error reads on screen. The access-token hook's refusals arrive as
+ * HTTP 403 with its message: `no_principal` (A-125, A-130, A-131) or, for an
+ * Employee or a deactivated person, `role_refused` (A-122) — both mean the hook
+ * issued no token.
+ */
 export function failureOf(error: ErrorLike): AuthFailure {
-  if (error.message === "no_principal") return "no_principal";
+  if (error.message === "no_principal" || error.message === "role_refused") return "no_principal";
   if (error.name === "AuthRetryableFetchError" || error.status === 0) return "unreachable";
   return "refused";
 }
