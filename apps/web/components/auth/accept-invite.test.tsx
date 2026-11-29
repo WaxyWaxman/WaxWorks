@@ -105,17 +105,37 @@ describe("A-117 — a write-back can fail after the passkey exists; the page ret
     expect(auth.methods()).toEqual(["verifyLink", "registerPasskey", "signOut", "signInWithPasskey"]);
   });
 
-  it("A-117 — a write-back that fails twice offers a confirm-only retry, which never runs registerPasskey again", async () => {
-    const answers: EnrolmentResult[] = [{ ok: false, reason: "link_refused" }, { ok: false, reason: "unreachable" }, { ok: true }];
+  it("A-117 — a write-back that fails twice still signs the person in with the passkey; the column stays null", async () => {
+    const answers: EnrolmentResult[] = [{ ok: false, reason: "unreachable" }, { ok: false, reason: "unreachable" }];
     const { auth, confirm, user } = page({ confirm: async () => answers.shift()! });
     await user.click(await screen.findByRole("button", { name: "Create a passkey" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Your passkey is saved, but it could not be recorded. Try again.");
-    expect(confirm).toHaveBeenCalledTimes(2);
-    expect(screen.queryByRole("button", { name: "Create a passkey" })).toBeNull();
-    expect(auth.methods()).not.toContain("signInWithPasskey");
-    await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
-    expect(confirm).toHaveBeenCalledTimes(3);
+    expect(confirm).toHaveBeenCalledTimes(2);
     expect(auth.methods()).toEqual(["verifyLink", "registerPasskey", "signOut", "signInWithPasskey"]);
+    expect(auth.current?.principal).toBe("person");
+  });
+
+  it.each(["link_refused", "not_enrolment"] as const)("A-117 — a write-back refused (%s) is not retried, since a retry cannot succeed; the person is signed in", async (reason) => {
+    const { auth, confirm, user } = page({ confirm: async () => ({ ok: false, reason }) });
+    await user.click(await screen.findByRole("button", { name: "Create a passkey" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(auth.methods()).toEqual(["verifyLink", "registerPasskey", "signOut", "signInWithPasskey"]);
+  });
+
+  it("A-117 — a Server Action call that throws (the network) counts as unreachable: retried once, then the person is signed in", async () => {
+    const { auth, confirm, user } = page({ confirm: async () => { throw new Error("fetch failed"); } });
+    await user.click(await screen.findByRole("button", { name: "Create a passkey" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(auth.methods()).toEqual(["verifyLink", "registerPasskey", "signOut", "signInWithPasskey"]);
+  });
+
+  it("A-117 — anything else that throws on the passkey step says so on screen and leaves the button usable", async () => {
+    const { auth, user } = page();
+    auth.registerPasskey = async () => { throw new Error("boom"); };
+    await user.click(await screen.findByRole("button", { name: "Create a passkey" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong creating your passkey. Try again.");
+    expect((screen.getByRole("button", { name: "Create a passkey" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

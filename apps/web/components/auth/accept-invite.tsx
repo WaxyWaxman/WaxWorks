@@ -19,7 +19,7 @@ import type { EnrolmentResult } from "@/lib/enrolment/confirm";
 import { HOME } from "@/lib/routes";
 import { Button } from "@/components/ui/button";
 
-type Step = "verifying" | "create" | "record" | "unreachable" | "dead";
+type Step = "verifying" | "create" | "unreachable" | "dead";
 
 export function AcceptInvite({ tokenHash, type, confirm }: {
   tokenHash: string | null;
@@ -47,26 +47,26 @@ export function AcceptInvite({ tokenHash, type, confirm }: {
     setError(null);
     try {
       await work();
+    } catch {
+      setError("Something went wrong creating your passkey. Try again.");
     } finally {
       setBusy(false);
     }
   };
 
-  // A-117: the write-back after the passkey exists. A failure other than "no
-  // passkey found" is retried once at once; a second failure offers a retry of
-  // the write-back alone — never a second passkey. Only no_passkey sends the
-  // person back to create one.
-  const record = async (attempts: number) => {
-    let confirmed = await confirm();
-    for (let i = 1; i < attempts && !confirmed.ok && confirmed.reason !== "no_passkey"; i++) confirmed = await confirm();
-    if (!confirmed.ok) {
-      if (confirmed.reason === "no_passkey") {
-        setStep("create");
-        setError("No passkey was found for you. Create it again.");
-      } else {
-        setStep("record");
-        setError("Your passkey is saved, but it could not be recorded. Try again.");
-      }
+  // A Server Action call that throws is the network: unreachable.
+  const confirmOnce = (): Promise<EnrolmentResult> => confirm().catch(() => ({ ok: false, reason: "unreachable" }));
+
+  // A-117: the write-back after the passkey exists. Only `unreachable` is
+  // retried, once; `not_enrolment` and `link_refused` cannot succeed on a retry.
+  // A write-back that still fails leaves users.passkey_enrolled_at null and the
+  // person signs in normally (A-117's accepted consequence). Only no_passkey —
+  // the passkey is not there — sends the person back to create one.
+  const record = async () => {
+    let confirmed = await confirmOnce();
+    if (!confirmed.ok && confirmed.reason === "unreachable") confirmed = await confirmOnce();
+    if (!confirmed.ok && confirmed.reason === "no_passkey") {
+      setError("No passkey was found for you. Create it again.");
       return;
     }
     // E-01 d37: the link's session ends here; the passkey opens the personal session.
@@ -85,10 +85,8 @@ export function AcceptInvite({ tokenHash, type, confirm }: {
       setError("The passkey was not created. Try again.");
       return;
     }
-    await record(2);
+    await record();
   });
-
-  const retryRecord = () => run(() => record(1));
 
   if (step === "dead") return <DeadLink />;
   if (step === "verifying") return <p className="p-4 text-sm text-muted-foreground">Checking your link…</p>;
@@ -100,15 +98,9 @@ export function AcceptInvite({ tokenHash, type, confirm }: {
         A passkey is how you sign in to Wax Works as yourself — on your phone, your computer, or saved in your browser.
         Your device will ask for your fingerprint, face or device PIN twice: once to create it, once to sign in with it.
       </p>
-      {step === "record" ? (
-        <Button type="button" disabled={busy} onClick={() => void retryRecord()}>
-          Try again
-        </Button>
-      ) : (
-        <Button type="button" disabled={busy} onClick={() => void create()}>
-          Create a passkey
-        </Button>
-      )}
+      <Button type="button" disabled={busy} onClick={() => void create()}>
+        Create a passkey
+      </Button>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </main>
   );
