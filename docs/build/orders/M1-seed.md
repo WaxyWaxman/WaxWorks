@@ -2,9 +2,9 @@
 
 **Flow:** none — the seed serves every M1 flow and belongs to none ([architecture](../../architecture.md) A-101, A-145). Its rows cite A-n decisions and the flow decisions of the functions it calls.
 **Milestone / track:** M1 / D. *The lane hook reads a track only from an `<ID>-<D|U>-M<n>.md` name, so for this file it enforces none, as for M0; the work is D's tree alone — `supabase/` and `tests/auth/` — and the developer keeps to it.*
-**Status:** Drafted
-**Approved by:** _human, date_
-**Pull request:** _once opened_
+**Status:** Approved
+**Approved by:** sr-talbot, 2026-11-28 — as drafted, in session; recorded by the coordinator. **At approval** the Needs a human items were settled: the recommended seeded values and the unassigned Owner (no initials, no PIN) are the values the Checklist's *approved under Needs a human* means; row 11 reads *an Organization that already exists* as *any Organization*. The sign-in gap and §11's question stay as written, for their owners.
+**Pull request:** [#309](https://github.com/WaxyWaxman/WaxWorks/pull/309) (the order); the build's, once opened
 **Register rows:** none directly — no register row is a whole flow the seed delivers. The seeded Organization is what local runs of the M1 **U** orders and, at M6, the *seeded trading day* (§8) start from; see Needs a human on signing in to it.
 
 ## Scope
@@ -74,16 +74,16 @@ _Pending — coordinator, date_
 
 ### Needs a human
 
-_Raised by the coordinator at drafting, 2026-11-28. Each is a value or a reading the record does not give; none is filled in the Checklist._
+_Raised by the coordinator at drafting, 2026-11-28. Each is a value or a reading the record does not give; none is filled in the Checklist. Approved 2026-11-28 by sr-talbot as drafted — see the header._
 
-- **The seeded values.** No document records them (§7 names the kinds of row, not their contents). The Checklist cites them as *approved under Needs a human*. _Status: recommended, not yet ratified:_
+- **The seeded values.** No document records them (§7 names the kinds of row, not their contents). The Checklist cites them as *approved under Needs a human*. _Approved 2026-11-28 by sr-talbot with the order:_
   - **The fabricated System Administrator:** name *Seed System Administrator*, a fixed `auth_user_id`.
   - **The Organization:** *WaxWorks Dev*.
   - **The Owner:** *Dev Owner*, `owner@seed.waxworks.test`.
   - **The Store:** trading name *Seed Records*, store account `store@seed.waxworks.test`.
   - **Users:** one Manager (*Dev Manager*, initials `DM`, `manager@seed.waxworks.test`, PIN `1234`) and one Employee (*Dev Employee*, initials `DE`), both assigned to the Store.
   - **Why `.test`:** it is a reserved top-level domain, so no seeded address can ever receive mail.
-- **The Owner's own initials, PIN and assignment.** S-01 d5 creates the Owner without initials, and M-04 d34 makes initials a precondition of assignment. _Status: recommended, not yet ratified:_ leave the Owner unassigned, with no initials and no PIN, which is how production's first Owner starts. An Owner reaches every Store without an assignment (`authz.store_reachable()`).
-- **Row 11's reading** of *an Organization that already exists* as *any Organization*.
+- **The Owner's own initials, PIN and assignment.** S-01 d5 creates the Owner without initials, and M-04 d34 makes initials a precondition of assignment. _Approved 2026-11-28 by sr-talbot with the order:_ leave the Owner unassigned, with no initials and no PIN, which is how production's first Owner starts. An Owner reaches every Store without an assignment (`authz.store_reachable()`).
+- **Row 11's reading** of *an Organization that already exists* as *any Organization*. _Approved 2026-11-28 by sr-talbot._
 - **Signing in to the seeded Organization.** Under the Auth half (row 7) no seeded person or store account has an Auth user, so nobody can sign in to the seeded data through Supabase Auth locally. The M1 **U** orders and their end-to-end walks will need a way in: link Auth users in a test fixture, or a local-only script outside the seed. This is not this order's to build. Owner: the M1 **U** orders, with `/architecture` if it touches A-101's Auth half.
 - **§11's *How a migration-time write is attributed*** (`architecture.md:1056`; plan §4, *likely moot*). A-145 makes the seeded Organization's log name the fabricated System Administrator, and `store_create` and `user_add` name the seeded Owner. Once this order lands, nothing seeded is unattributed, and the coordinator can close that question at the Verdict.
