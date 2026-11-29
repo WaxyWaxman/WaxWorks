@@ -6,6 +6,7 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { WaxClient } from "@waxworks/contracts";
 import { createSupabaseWaxClient } from "@waxworks/contracts/supabase";
+import type { AdminResult, AuthAdminPort } from "@/lib/auth/admin-port";
 import { publicSupabaseEnv } from "./env";
 
 function secretKey(): string {
@@ -35,4 +36,65 @@ export async function countPasskeys(authUserId: string): Promise<number> {
   if (Array.isArray(body)) return body.length;
   const list = (body as { passkeys?: unknown }).passkeys;
   return Array.isArray(list) ? list.length : 0;
+}
+
+/** The class of an Auth error (A-93): its code where Auth gives one, else its name — never its message. */
+function errorClass(error: { code?: string | undefined; name?: string | undefined; status?: number | undefined }): string {
+  return error.code ?? (error.status ? `${error.name ?? "auth_error"}_${error.status}` : (error.name ?? "auth_error"));
+}
+
+/**
+ * A-91's Auth admin calls under the service-role key, for the Server Actions
+ * only. `redirectTo` is the accept page on the product's own origin (E-01 d35,
+ * A-116), where every invite and re-enrolment link lands.
+ */
+export function serviceAuthAdmin(redirectTo: string): AuthAdminPort {
+  return authAdminOver(serviceSupabase, publicSupabaseEnv, redirectTo);
+}
+
+/**
+ * The same calls over a service-role client and public config the caller
+ * supplies — the integration suite's seam onto the local stack (A-126), so no
+ * test names the key's variable; production reaches it only through
+ * serviceAuthAdmin above.
+ */
+export function authAdminOver(service: () => SupabaseClient, env: () => { url: string; publishableKey: string }, redirectTo: string): AuthAdminPort {
+  const admin = () => service().auth.admin;
+  const fail = (e: Parameters<typeof errorClass>[0]): AdminResult<never> => ({ ok: false, errorClass: errorClass(e) });
+  const guard = async <T extends object>(run: () => Promise<AdminResult<T>>): Promise<AdminResult<T>> => {
+    try {
+      return await run();
+    } catch (e) {
+      return { ok: false, errorClass: e instanceof Error ? e.name : "unreachable" };
+    }
+  };
+  return {
+    invite: (email) => guard(async () => {
+      const { data, error } = await admin().inviteUserByEmail(email, { redirectTo });
+      return error || !data.user ? fail(error ?? { name: "no_user" }) : { ok: true, authUserId: data.user.id };
+    }),
+    sendRecovery: (email) => guard(async () => {
+      const { error } = await service().auth.resetPasswordForEmail(email, { redirectTo });
+      return error ? fail(error) : { ok: true };
+    }),
+    createUser: (email, password) => guard(async () => {
+      const { data, error } = await admin().createUser({ email, password, email_confirm: true });
+      return error || !data.user ? fail(error ?? { name: "no_user" }) : { ok: true, authUserId: data.user.id };
+    }),
+    setPassword: (authUserId, password) => guard(async () => {
+      const { error } = await admin().updateUserById(authUserId, { password });
+      return error ? fail(error) : { ok: true };
+    }),
+    // O-01 d3: Auth's admin API signs out by a session's token, not by user id,
+    // so the action signs the store account in with the password just set and
+    // ends every session it holds (scope global) — the terminals included.
+    signOutEverywhere: (email, password) => guard(async () => {
+      const pub = env();
+      const as = createClient(pub.url, pub.publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data, error } = await as.auth.signInWithPassword({ email, password });
+      if (error || !data.session) return fail(error ?? { name: "no_session" });
+      const out = await admin().signOut(data.session.access_token, "global");
+      return out.error ? fail(out.error) : { ok: true };
+    }),
+  };
 }
