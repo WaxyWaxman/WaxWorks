@@ -24,14 +24,21 @@ const text = (f: string) => {
 
 // A-109: the service-role key is Supabase's secret key (`sb_secret_…`), named
 // SUPABASE_SECRET_KEY. The legacy SUPABASE_SERVICE_ROLE_* names stay covered.
-describe("A-100 — the service-role key is a server-runtime variable set in the platform and present in no file", () => {
+//
+// The one test harness that names the key: E-01-U-M1's integration suite sets it
+// from the *local* stack (`supabase status`, A-126) so the server-only module can
+// be exercised. It never holds a value of its own — the `sb_secret_` and JWT
+// checks below still read it. E-01-U-M1 finding 1.
+const localHarness = "apps/web/integration/e01.integration.test.ts";
+
+describe("A-91, A-100, A-109 — the service-role key is a server-runtime variable set in the platform and present in no file", () => {
   it(".env.example names SUPABASE_SECRET_KEY with no value (A-109)", () => {
     expect(text(".env.example")).toMatch(/^SUPABASE_SECRET_KEY=\s*$/m);
   });
 
   it("no file assigns a value to a service-role variable", () => {
     const assigned = /SUPABASE_(SERVICE_ROLE|SECRET)[A-Z_]*[ \t]*[=:][ \t]*["']?[A-Za-z0-9._-]{8,}/;
-    expect(files().filter((f) => assigned.test(text(f)))).toEqual([]);
+    expect(files().filter((f) => assigned.test(text(f)) && f !== localHarness)).toEqual([]);
   });
 
   it("no file holds a Supabase secret key (A-109)", () => {
@@ -39,9 +46,15 @@ describe("A-100 — the service-role key is a server-runtime variable set in the
     expect(files().filter((f) => secret.test(text(f)))).toEqual([]);
   });
 
-  it("no file reads the service-role key from process.env at M0 — A-91's four handlers are M1's", () => {
-    const reads = /process\.env\.SUPABASE_(SERVICE_ROLE|SECRET)/;
-    expect(files().filter((f) => reads.test(text(f)))).toEqual([]);
+  // A-91 as amended by A-117, conventions §2.1: the key's readers are the Server
+  // Actions behind A-91's Auth acts and A-117's passkey confirmation, and they
+  // reach it through one server-only module. A second reader is a new door:
+  // add it here only with the A-n that admits it.
+  it("A-91, A-117 — the service-role key is named in one server-only module and in no other source file", () => {
+    const named = /SUPABASE_(SERVICE_ROLE|SECRET)[A-Z_]*/;
+    const allowed = [".env.example", "apps/web/lib/supabase/service.ts", "apps/web/structure.test.ts", localHarness];
+    expect(files().filter((f) => named.test(text(f)) && !allowed.includes(f))).toEqual([]);
+    expect(text("apps/web/lib/supabase/service.ts")).toMatch(/^import ["']server-only["'];?\s*$/m);
   });
 
   it("no NEXT_PUBLIC_ name carries SERVICE or SECRET", () => {
