@@ -2,7 +2,7 @@
 name: developer
 description: Implements one approved WaxWorks work order — one flow, one track (D database or U screens), one milestone — test-first, in its own worktree, and fills in the order's Evidence section. Dispatch it with the order's path and nothing else. It writes code and tests for its track only; it never edits a spec, a contract, the register, or its own checklist.
 tools: Read, Glob, Grep, Edit, Write, Bash
-model: opus
+model: sonnet
 isolation: worktree
 skills:
   - develop

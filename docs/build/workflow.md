@@ -1,6 +1,7 @@
 # Wax Works — the build workflow
 
 **Status:** Ratified 2026-09-17 (files for work orders; a path hook on the developer subagent; developer as both skill and subagent)
+**Amended:** 2026-11-29 (sr-talbot; GimpyMatey's assent pending) — **models by role**: planners on Fable, the developer on Sonnet, reviewers on Opus, so whatever judges is also a different model from what wrote; and **`scripts/hooks/pr_guard.py`** on every session's Bash, refusing `gh pr merge`, stacked pull requests, and pushes to `main`, `staging` or a branch whose pull request is no longer open (§1)
 **Amended:** 2026-09-21 — a blocking finding whose remedy is not code is **`discharged`** by a human naming what discharged it, rather than having no terminal state at all. Surfaced by M0 finding 28, which can never be marked `fixed` (§2, §4)
 **Owners:** sr-talbot, GimpyMatey
 
@@ -38,6 +39,18 @@ never writes its own checklist and never judges its own evidence.
 | **Architect** | `/architecture` + `architect` (read-only) | `docs/architecture.md` | code | existing |
 | **Developer** | `/develop <order>` (interactive) and the `developer` subagent (runs one order to completion in its own worktree and reports back). Both code to [`conventions.md`](conventions.md) | **D:** `supabase/`, `packages/db-types/`; **U:** `apps/web/`; the unit and integration tests for its track; the Evidence section of its work order | the other track's tree, `e2e/`, `docs/flows/`, `docs/architecture.md`, `docs/PRD.md`, `docs/lexicon.md`, `docs/qa/`, `docs/prototype.md`, `docs/build/conventions.md`, `.claude/`, `.github/`, `scripts/check_*.py`; `packages/contracts/` except through a contract pull request both humans review | `tools:` on the subagent, and a `PreToolUse` hook (`scripts/hooks/developer_paths.py`) that refuses an Edit, Write, or write-shaped Bash command on those paths — and on the other track's tree, read from the one `Approved` or `In review` order in the worktree. The interactive skill is bound by convention only — a human is at the keyboard |
 | **QA** | `/qa` + `qa-reviewer` (read-only; runs tests) | `e2e/`, `docs/qa/` | product code | existing |
+
+**Models by role** (2026-11-29). Set in each agent's and skill's `model:` frontmatter:
+
+| Role | Model | Where it is set |
+|---|---|---|
+| Planning | Fable | `spec-auditor`; `/plan-check`, `/flow-clarify`, `/flow-new`, `/spec-audit` |
+| Developer | Sonnet | `developer`; `/develop` |
+| Reviewers | Opus | `qa-reviewer`, `architect` |
+
+A skill with no `model:` runs on the session's model: `/work-order`, `/qa`, `/architecture`, and the gate-4 `/code-review`. So the coordinator session should not be on Sonnet, or gate 4 is judged by the developer's own model. **Consequence accepted:** a weaker writer than its judges. Expect more findings and rework passes per order. Tests-first, `check_coverage.py` and CI catch a weak writer deterministically; nothing deterministic would catch a weak reviewer. The reviewers are still the same model family as the developer, so this does not fully decorrelate them.
+
+**Pull-request rules as a hook.** `scripts/hooks/pr_guard.py`, registered in `.claude/settings.json`, refuses `gh pr merge` (gate 6), `gh pr create` onto a base other than `main` or `staging` or from a branch that contains another open pull request's head (no stacked pull requests), and `git push` to `main`, to `staging`, or to a branch whose pull request is `MERGED` or `CLOSED`. It fails open when `gh` cannot answer; branch protection is the backstop.
 
 Two rules keep the hand-offs clean. **A reviewer receives the work order and the
 diff, never the developer's narrative** — so it cannot anchor on a claimed

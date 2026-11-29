@@ -1,6 +1,7 @@
 ---
 name: spec-audit
 description: Audit the WaxWorks documentation set for contradictions, status drift, broken cross-references, and unpropagated cross-flow commitments. Use before merging a branch, after a batch of flow edits, or when the user asks whether the docs are consistent or what to work on next.
+model: fable
 ---
 
 # Audit the spec
