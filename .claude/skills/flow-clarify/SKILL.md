@@ -24,6 +24,13 @@ it as finished — draft, ask, revise.
 4. Read every flow listed in the target's **Related** line, plus any flow whose
    "Inherited from other flows" section mentions the target.
 
+**New flow or new capability? Grill it first.** When the target is a `Stub`, or the
+user is adding a capability the flow does not yet cover, open with a **grilling**
+interview — `/grill-me` (the `grilling` skill) — to surface the design tree before
+you draft, then record what it settles through the loop below as numbered decisions.
+For a flow already at `Specified`, leave its settled decisions alone: do not
+re-grill what is decided — clarify only the new ground.
+
 ## The loop
 
 ### 1. Restate the job

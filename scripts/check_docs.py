@@ -16,6 +16,7 @@ Exit code 1 if any ERROR is found; warnings do not fail the build.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -62,6 +63,24 @@ def norm_status(raw: str) -> str:
 
 IGNORED_DIRS = {".git", "node_modules", "dist", ".vite"}
 IGNORED_PREFIXES = (".claude/worktrees/",)
+
+
+def vendored_skill_prefixes() -> tuple[str, ...]:
+    """`.claude/skills/<name>/` for each skill pulled in from skills.sh.
+
+    These bundles are third-party and listed in `skills-lock.json`; their internal
+    links are theirs to keep clean, not ours, so the relative-link check (5) skips
+    them. First-party skills, which are not in the lock, stay checked.
+    """
+    try:
+        with open(os.path.join(ROOT, "skills-lock.json"), encoding="utf-8") as fh:
+            names = json.load(fh).get("skills", {}).keys()
+    except (OSError, ValueError):
+        return ()
+    return tuple(f".claude/skills/{name}/" for name in names)
+
+
+VENDORED_SKILL_PREFIXES = vendored_skill_prefixes()
 
 
 def tracked_markdown() -> list[str] | None:
@@ -453,6 +472,8 @@ if arch_ids:
 PLACEHOLDER_RE = re.compile(r"<[^>]+>")
 
 for path in MD_FILES:
+    if rel(path).startswith(VENDORED_SKILL_PREFIXES):
+        continue  # third-party skill bundles (skills-lock.json) keep their own links
     base = os.path.dirname(path)
     for lineno, line in enumerate(read(path).splitlines(), 1):
         for target in LINK_RE.findall(line):

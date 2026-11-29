@@ -41,6 +41,21 @@ completion in its own worktree. This skill is for a human pairing on one.
    manager, a schema library, a migration name — is not yours to choose. Stop
    there, file it under **Needs a human**, and do the rows that do not need it.
 
+On top of the spec, consult the best-practice reference **for your track** as you
+write — an index skill whose detail lives in per-rule files you read on demand:
+
+- **U:** [`.claude/skills/vercel-react-best-practices/SKILL.md`](../vercel-react-best-practices/SKILL.md)
+  — React/Next.js performance (waterfalls, bundle size, server/client, re-renders).
+- **D:** [`.claude/skills/supabase-postgres-best-practices/SKILL.md`](../supabase-postgres-best-practices/SKILL.md)
+  — Postgres query, schema, RLS, locking, and connection practice.
+
+These are **advisory, not binding**. Where a guideline and a WaxWorks decision,
+`conventions.md`, or an `A-n` disagree, the decision wins — integer-minor-unit money
+(A-15/A-47), every write a `SECURITY DEFINER` function (A-4), RLS on every table
+(A-5) and the rest hold even where a guide would steer elsewhere. Use the guide for
+what the specs do not speak to, and never let it supersede a decision or widen your
+track.
+
 ## The loop, per Checklist row
 
 1. **Write the failing test first**, named for the decision, exactly as the
