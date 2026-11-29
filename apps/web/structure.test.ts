@@ -1,0 +1,137 @@
+// Rules about where code sits and what it may reach, read from the source tree.
+import { describe, expect, it } from "vitest";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+
+const root = __dirname;
+const contractsSrc = resolve(root, "../../packages/contracts/src");
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules" || name === ".next") continue;
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (/\.(ts|tsx)$/.test(name) && !name.endsWith(".d.ts")) out.push(p);
+  }
+  return out;
+}
+
+const rel = (p: string) => relative(root, p).replace(/\\/g, "/");
+const isTest = (p: string) => /\.test\.tsx?$/.test(p) || rel(p).startsWith("test-support/") || rel(p).startsWith("integration/");
+const all = walk(root);
+const source = all.filter((p) => !isTest(p) && !/vitest\.(config|setup)/.test(p));
+const text = new Map(all.map((p) => [p, readFileSync(p, "utf8")]));
+const directive = (p: string) => (text.get(p) ?? "").match(/^\s*(?:\/\/[^\n]*\n\s*)*["'](use client|use server)["']/)?.[1] ?? null;
+
+function resolveImport(from: string, spec: string): string | null {
+  let base: string;
+  if (spec.startsWith("@/")) base = join(root, spec.slice(2));
+  else if (spec.startsWith(".")) base = resolve(dirname(from), spec);
+  else return null;
+  for (const c of [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")]) {
+    if (existsSync(c) && statSync(c).isFile()) return c;
+  }
+  return null;
+}
+
+function imports(p: string): string[] {
+  const src = text.get(p) ?? readFileSync(p, "utf8");
+  const specs = [...src.matchAll(/(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1] ?? m[2]!);
+  return specs.map((s) => resolveImport(p, s)).filter((x): x is string => x !== null);
+}
+
+const SERVICE = join(root, "lib", "supabase", "service.ts");
+
+describe("A-91 — the service-role key is read only in a server-side handler and exists nowhere else", () => {
+  it("A-91 — no client component reaches the service-role module through its imports", () => {
+    const clients = source.filter((p) => directive(p) === "use client");
+    expect(clients.length).toBeGreaterThan(5);
+    for (const start of clients) {
+      const seen = new Set<string>();
+      const queue = [start];
+      while (queue.length) {
+        const p = queue.pop()!;
+        if (seen.has(p)) continue;
+        seen.add(p);
+        // A "use server" module reaches the browser as a reference, never as code.
+        if (p !== start && directive(p) === "use server") continue;
+        expect(p, `${rel(start)} reaches ${rel(SERVICE)}`).not.toBe(SERVICE);
+        queue.push(...imports(p));
+      }
+    }
+  });
+
+  it("A-91 — only Server Actions import the service-role module", () => {
+    const importers = source.filter((p) => imports(p).includes(SERVICE));
+    expect(importers.map(rel)).toEqual(["app/(auth)/auth/confirm/actions.ts"]);
+    for (const p of importers) expect(directive(p)).toBe("use server");
+  });
+
+  it("A-91 — SUPABASE_SECRET_KEY is read in one file, and never under a NEXT_PUBLIC_ name", () => {
+    const readers = source.filter((p) => (text.get(p) ?? "").includes("SUPABASE_SECRET_KEY"));
+    expect(readers.map(rel)).toEqual(["lib/supabase/service.ts"]);
+    for (const p of source) expect(text.get(p) ?? "").not.toMatch(/NEXT_PUBLIC_[A-Z_]*(SECRET|SERVICE)/);
+  });
+});
+
+describe("A-4 — a screen never calls supabase-js insert/update/delete; every write goes through a contracts wrapper (conventions §4)", () => {
+  it("A-4 — no table write anywhere in apps/web", () => {
+    for (const p of source) {
+      const src = text.get(p) ?? "";
+      expect(src, rel(p)).not.toMatch(/\.from\(\s*["'`][^"'`]+["'`]\s*\)[\s\S]{0,40}?\.(insert|update|upsert|delete)\s*\(/);
+    }
+  });
+
+  it("A-4 — no screen calls rpc itself: database functions are reached through the typed wrappers", () => {
+    for (const p of source) {
+      if (rel(p) === "app/providers.tsx") continue; // the composition root forwards WaxClient.rpc to the real client
+      expect(text.get(p) ?? "", rel(p)).not.toMatch(/(supabase|\.schema\([^)]*\))\s*\.rpc\(/);
+      expect(text.get(p) ?? "", rel(p)).not.toMatch(/\bwax\.rpc\(/);
+    }
+  });
+});
+
+describe("A-98 — the fake is chosen by an explicit client at the composition root, never by an environment variable read inside a wrapper", () => {
+  it("A-98 — no process.env in the contracts' wrappers", () => {
+    for (const p of walk(contractsSrc)) expect(readFileSync(p, "utf8"), p).not.toMatch(/process\.env/);
+  });
+
+  it("A-98 — in apps/web, process.env is read only at the composition root and the platform's own config", () => {
+    const readers = source.filter((p) => /process\.env/.test(text.get(p) ?? "")).map(rel).sort();
+    const allowed = ["instrumentation-client.ts", "instrumentation.ts", "lib/supabase/env.ts", "lib/supabase/service.ts", "sentry.edge.config.ts", "sentry.server.config.ts"];
+    for (const r of readers) expect(allowed, r).toContain(r);
+  });
+
+  it("A-98 — the WaxClient is built once at the root; the fake is imported by tests only", () => {
+    const realBuilders = source.filter((p) => /createSupabaseWaxClient\(/.test(text.get(p) ?? "")).map(rel).sort();
+    expect(realBuilders).toEqual(["app/providers.tsx", "lib/supabase/service.ts"]);
+    const fakeImport = /from\s+["']@waxworks\/contracts\/fake["']/;
+    for (const p of source) expect(text.get(p) ?? "", rel(p)).not.toMatch(fakeImport);
+    const tests = all.filter(isTest).filter((p) => fakeImport.test(text.get(p) ?? ""));
+    expect(tests.length).toBeGreaterThan(0);
+  });
+});
+
+describe("A-2 — till screens are client components; back-office screens are server-rendered", () => {
+  it.each([
+    "components/identify/identification-prompt.tsx",
+    "components/pin/pin-pad.tsx",
+    "components/pin/manager-line.tsx",
+    "components/shell/store-shell.tsx",
+    "components/shell/app-shell.tsx",
+    "app/(till)/layout.tsx",
+  ])("A-2 — %s carries \"use client\"", (f) => {
+    expect(directive(join(root, f))).toBe("use client");
+  });
+
+  it("A-2 — the back-office layout is not a client component", () => {
+    expect(directive(join(root, "app/(back)/layout.tsx"))).toBeNull();
+  });
+
+  it("A-2 — sign-in and accept pages and the Auth Server Action sit under app/(auth) (conventions §2)", () => {
+    for (const f of ["app/(auth)/sign-in/page.tsx", "app/(auth)/sign-in/personal/page.tsx", "app/(auth)/auth/confirm/page.tsx", "app/(auth)/auth/confirm/actions.ts"]) {
+      expect(existsSync(join(root, f)), f).toBe(true);
+    }
+    expect(directive(join(root, "app/(auth)/auth/confirm/actions.ts"))).toBe("use server");
+  });
+});

@@ -1,7 +1,7 @@
 "use client";
 // A-98: the WaxClient is built once, at the composition root (app/providers.tsx),
 // and passed in — here, by context. A test builds its own deps (the in-memory
-// fake from "@waxworks/contracts/fake") and passes them the same way. Nothing
+// fake, the contracts package's ./fake entry) and passes them the same way. Nothing
 // below this line reads an environment variable or chooses a client.
 import { createContext, useContext, type ReactNode } from "react";
 import type { WaxClient } from "@waxworks/contracts";
