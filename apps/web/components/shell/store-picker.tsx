@@ -5,8 +5,10 @@
 // copies into the next token (A-87), so a pick is the call and then a refresh:
 // one act, never a sign-out.
 import { useState } from "react";
-import { ContractError, session_select_store } from "@waxworks/contracts";
+import { session_select_store } from "@waxworks/contracts";
+import { refusalOf } from "@/lib/wax/refusal";
 import { useDeps } from "@/lib/wax/deps";
+import { personalHeader } from "@/lib/session/personal-header";
 import { Button } from "@/components/ui/button";
 
 export interface PickableStore {
@@ -28,7 +30,7 @@ export function StorePicker({ holderId, stores, current, onPicked }: {
     setBusy(true);
     setError(null);
     try {
-      await session_select_store(wax, { p_actor_user_id: holderId, p_actor_initials: null, p_terminal_id: null, p_store_id: store_id });
+      await session_select_store(wax, { ...personalHeader(holderId), p_store_id: store_id });
       const r = await auth.refresh();
       if (!r.ok) {
         setError("The Store was picked, but the session could not be renewed. Sign in again.");
@@ -36,7 +38,7 @@ export function StorePicker({ holderId, stores, current, onPicked }: {
       }
       onPicked(store_id);
     } catch (e) {
-      const key = e instanceof ContractError ? e.key : null;
+      const key = refusalOf(e)?.key ?? null;
       // O-01 d8: a closed Store is refused not_found; E-01 d27, O-01 d9: one not theirs, role_refused.
       setError(key === "not_found" || key === "role_refused"
         ? "That Store cannot be picked: it is closed, or not one of yours."

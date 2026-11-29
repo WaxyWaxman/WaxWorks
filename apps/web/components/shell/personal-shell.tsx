@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useRouter } from "next/navigation";
 import { session_select_store } from "@waxworks/contracts";
 import { useDeps } from "@/lib/wax/deps";
+import { personalHeader } from "@/lib/session/personal-header";
 import type { Claims } from "@/lib/auth/claims";
 import type { Actor } from "@/lib/session/actor";
 import type { Me, PinHeld } from "@/lib/wax/reader";
@@ -46,7 +47,7 @@ export function PersonalShell({ claims, storeScoped, children }: { claims: Claim
           reader.me(userId),
           reader.pinHeld(userId),
           // p_store_id null changes nothing and reports what may be picked (§6).
-          session_select_store(wax, { p_actor_user_id: userId, p_actor_initials: null, p_terminal_id: null, p_store_id: null }),
+          session_select_store(wax, { ...personalHeader(userId), p_store_id: null }),
         ]);
         if (!live) return;
         setState(me ? { status: "ready", me, pinHeld, stores: pick.stores } : { status: "failed" });

@@ -9,11 +9,13 @@
 // replace or reuse them (settled at this order's approval). Both are refused
 // on a clash exactly as always (M-04 d13, d32).
 import { useState } from "react";
-import { ContractError, user_correct, user_set_pin } from "@waxworks/contracts";
+import { user_correct, user_set_pin } from "@waxworks/contracts";
+import { refusalOf } from "@/lib/wax/refusal";
 import { useDeps } from "@/lib/wax/deps";
+import { personalHeader } from "@/lib/session/personal-header";
 import { Button } from "@/components/ui/button";
 
-const header = (user_id: string) => ({ p_actor_user_id: user_id, p_actor_initials: null, p_terminal_id: null, p_manager_pin: null });
+const header = (user_id: string) => ({ ...personalHeader(user_id), p_manager_pin: null });
 
 export function OwnerSetup({ userId, needsInitials, needsPin, onDone, onSignOut }: {
   userId: string;
@@ -41,7 +43,7 @@ export function OwnerSetup({ userId, needsInitials, needsPin, onDone, onSignOut 
       setInitialsDone(true);
       finish(true, pinDone);
     } catch (e) {
-      const c = e instanceof ContractError ? e : null;
+      const c = refusalOf(e);
       setError(c?.key === "initials_clash" ? `Those initials are held at one of your Stores by ${c.detail ?? "someone else"}.`
         : c?.key === "invalid_input" ? "Type your initials." : "Your initials could not be saved. Try again.");
     }
@@ -54,7 +56,7 @@ export function OwnerSetup({ userId, needsInitials, needsPin, onDone, onSignOut 
       setPinDone(true);
       finish(initialsDone, true);
     } catch (e) {
-      const key = e instanceof ContractError ? e.key : null;
+      const key = refusalOf(e)?.key ?? null;
       setPin("");
       setError(key === "pin_clash" ? "Another Manager or Owner at one of your Stores holds that PIN."
         : key === "pin_required" ? "Choose a different PIN."

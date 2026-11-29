@@ -16,7 +16,8 @@ export type AuthFailure = "refused" | "no_principal" | "unreachable";
 export type AuthResult = { ok: true } | { ok: false; reason: AuthFailure };
 
 /** The kinds of emailed link the accept page verifies (A-116, runbook). */
-export type LinkType = "invite" | "recovery" | "magiclink" | "email";
+export const LINK_TYPES = ["invite", "recovery", "magiclink", "email"] as const;
+export type LinkType = (typeof LINK_TYPES)[number];
 
 export type AuthEvent = "signed_in" | "signed_out" | "refreshed";
 

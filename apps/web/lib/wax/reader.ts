@@ -1,13 +1,9 @@
 // Reads (conventions §4): straight from the client to row-secured tables, never
 // a write. The real one is ./supabase-reader.ts; tests pass their own.
-import type { Role } from "@/lib/session/actor";
+import type { Actor } from "@/lib/session/actor";
 
 /** The session holder as their own row reads (users; A-122's live check is the database's). */
-export interface Me {
-  user_id: string;
-  display_name: string;
-  role: Role;
-  initials: string | null;
+export interface Me extends Actor {
   /** How many Stores they are assigned to — an Owner with none has nothing cleared (E-01 d41). */
   store_count: number;
 }

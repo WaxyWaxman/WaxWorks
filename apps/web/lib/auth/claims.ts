@@ -5,7 +5,8 @@
 // nothing at the database, and the Server Action verifies with Supabase.
 
 /** `enrolment` is A-117's: a link's session that can create a passkey and nothing else. */
-export type Principal = "store" | "person" | "sysadmin" | "enrolment";
+const PRINCIPALS = ["store", "person", "sysadmin", "enrolment"] as const;
+export type Principal = (typeof PRINCIPALS)[number];
 
 export interface Claims {
   principal: Principal | null;
@@ -16,8 +17,6 @@ export interface Claims {
   /** The Auth user id (JWT `sub`). */
   sub: string | null;
 }
-
-const PRINCIPALS: readonly Principal[] = ["store", "person", "sysadmin", "enrolment"];
 
 function text(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v : null;

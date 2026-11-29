@@ -10,7 +10,8 @@
 // - The check is manager_authorize_pin's (d32); every manager-only write checks
 //   the PIN again (A-89). This pad authorizes nothing by itself.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ContractError, manager_authorize_pin } from "@waxworks/contracts";
+import { manager_authorize_pin } from "@waxworks/contracts";
+import { refusalOf } from "@/lib/wax/refusal";
 import { useDeps } from "@/lib/wax/deps";
 import { Button } from "@/components/ui/button";
 import type { Actor } from "@/lib/session/actor";
@@ -64,8 +65,8 @@ export function PinPad({ terminalId, staff, onAuthorized, area }: PinPadProps) {
       setMessage(null);
       authorizedRef.current({ user_id: m.user_id, display_name: m.display_name, role: m.role, initials: null });
     } catch (e) {
-      const key = e instanceof ContractError ? e.key : null;
-      if (key === "pin_line_closed") setMessage(closedText(e instanceof ContractError ? e.detail : undefined));
+      const key = refusalOf(e)?.key ?? null;
+      if (key === "pin_line_closed") setMessage(closedText(refusalOf(e)?.detail));
       else if (key === "pin_refused") setMessage(REFUSED);
       else setMessage("The PIN could not be checked. Try again.");
     } finally {

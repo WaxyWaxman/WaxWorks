@@ -15,7 +15,7 @@
 //   (E-01 Requirements).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ContractError } from "@waxworks/contracts";
+import { refusalOf } from "@/lib/wax/refusal";
 import { useDeps } from "@/lib/wax/deps";
 import { Button } from "@/components/ui/button";
 import type { Claims } from "@/lib/auth/claims";
@@ -171,7 +171,7 @@ function TerminalSetup({ storeId, onNamed }: { storeId: string; onNamed(t: Termi
     try {
       onNamed(await registerTerminal(wax, storage, storeId, { name, initials }));
     } catch (e) {
-      const key = e instanceof ContractError ? e.key : null;
+      const key = refusalOf(e)?.key ?? null;
       setError(key === "not_found" ? "Nobody at this Store has those initials." : key === "invalid_input" ? "Give the terminal a name and your initials." : "The terminal could not be named. Try again.");
     } finally {
       setBusy(false);
