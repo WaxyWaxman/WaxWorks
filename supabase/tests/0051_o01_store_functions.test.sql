@@ -434,9 +434,9 @@ select is((select count(*)::int from public.tender_types t where t.store_id = pg
 select is((select count(*)::int from public.tender_types t where t.store_id = pg_temp.id('a_annex') and t.behavior = 'card'), 6,
   'M-06 d22, d72 - six share card (Debit, Visa, Mastercard, Amex, Cheque, E-transfer): no behaviour is added');
 -- Row 19: the currencies and the tax group.
-select is((select array_agg(row(c.code, c.rate_ppm, c.rate_set_on = current_date, c.active)::text order by c.code) from public.currencies c where c.store_id = pg_temp.id('a_annex')),
+select is((select array_agg(row(c.code, c.rate_ppm, c.rate_set_on = (now() at time zone 'America/Edmonton')::date, c.active)::text order by c.code) from public.currencies c where c.store_id = pg_temp.id('a_annex')),
   array[row('CAD', 1000000::bigint, true, true)::text, row('USD', 1300000::bigint, true, true)::text],
-  'M-06 d33, d34, d59, d61, A-158, §11 - exactly CAD (1000000, one to one) and USD (1300000: 1.3 CAD per USD), both active, last set the day store_create ran');
+  'M-06 d33, d34, d59, d61, A-158, §11 - exactly CAD (1000000, one to one) and USD (1300000: 1.3 CAD per USD), both active, last set the Edmonton day store_create ran (A-162)');
 select is((select c.code from public.store_settings s join public.currencies c on c.id = s.home_currency_id where s.store_id = pg_temp.id('a_annex')), 'CAD',
   'M-06 d34 - CAD is the home currency store_settings points at');
 select is((select array_agg(row(g.name, g.short_name, g.active)::text) from public.tax_groups g where g.store_id = pg_temp.id('a_annex')),
@@ -445,28 +445,51 @@ select is((select g.short_name from public.store_settings s join public.tax_grou
   'M-06 d14 - which store_settings.default_tax_group_id references');
 select is(to_regclass('public.tax_group_cells'), null, 'A-53 - no tax_group_cells: tax types, product tax codes and cells are M2''s');
 
--- ── Row 15: A-52, A-112 — one settings_log row per key written, before null ──
-select is((select array_agg(l.key order by l.key) from public.settings_log l where l.store_id = pg_temp.id('a_annex') and l.key like 'store_settings.%'),
-  array['store_settings.address_line1', 'store_settings.city', 'store_settings.dead_stock_days', 'store_settings.default_tax_group_id',
-        'store_settings.drawer_policy', 'store_settings.fiscal_year_end', 'store_settings.home_currency_id', 'store_settings.legal_name',
-        'store_settings.note_1', 'store_settings.postal_code', 'store_settings.price_ending_minor', 'store_settings.province',
-        'store_settings.receipt_layout', 'store_settings.receipt_width', 'store_settings.session_lapse_seconds',
-        'store_settings.stream_aging_days', 'store_settings.website'],
-  'A-52 - a settings_log row per store_settings key written with a value, once each (a key left null is not written)');
+-- ── Row 37: A-164 (amending row 15's A-52 form) — every key written, by its column alone ──
+select is((select array_agg(l.key order by l.key) from public.settings_log l where l.store_id = pg_temp.id('a_annex') and l.record_id is null),
+  (select array_agg(c.column_name::text order by c.column_name) from information_schema.columns c
+    where c.table_schema = 'public' and c.table_name = 'store_settings'
+      and c.column_name not in ('org_id', 'store_id', 'request_id', 'terminal_id', 'principal')),
+  'A-164 - a settings_log row for every store_settings column store_create writes, null values included, keyed by the column alone (the keys and correlation columns excepted)');
+select is((select count(*)::int from public.settings_log l where l.store_id = pg_temp.id('a_annex') and l.key like 'store_settings.%'), 0,
+  'A-164 - no key begins store_settings.');
+select is((select l.after from public.settings_log l where l.store_id = pg_temp.id('a_annex') and l.key = 'receipt_layout'),
+  (select s.receipt_layout from public.store_settings s where s.store_id = pg_temp.id('a_annex')),
+  'A-164, A-156 - the receipt_layout row: before null, after the arrangement written');
+select is((select array[l.before is null, l.after = 'null'::jsonb] from public.settings_log l where l.store_id = pg_temp.id('a_annex') and l.key = 'phone'),
+  array[true, true], 'A-164 - the phone row: before null, after JSON null (a key null at creation still begins its history)');
+select is((select count(*)::int from public.settings_log l where l.store_id = pg_temp.id('a_annex') and l.after = 'null'::jsonb), 11,
+  'A-164 - eleven keys are written null: address_line2, phone, email, logo_path, refund_policy, note_2 and the five social fields');
+
+-- ── Row 35: A-162 — the day the database derives is Edmonton's, not the server's ──
+-- The clock cannot be moved inside a test transaction, so store_create derives its
+-- day through app_internal.store_day(now()), asserted here at chosen instants and
+-- structurally in 0052 (store_create passes pg_catalog.now(); no current_date).
+select is(app_internal.store_day('2026-11-29 01:30:00+00'), '2026-11-28'::date,
+  'A-162 - at 01:30Z on 29 November it is still 28 November in Edmonton (MST, UTC-7): store_day gives the 28th, where UTC''s current_date gives the 29th');
+select is(app_internal.store_day('2026-11-29 07:00:00+00'), '2026-11-29'::date,
+  'A-162 - at 07:00Z (midnight MST) the Edmonton day turns over');
+select is(app_internal.store_day('2026-07-01 05:30:00+00'), '2026-06-30'::date,
+  'A-162 - in summer (MDT, UTC-6) 05:30Z is still 30 June in Edmonton');
+set local timezone = 'Pacific/Kiritimati';
+select is(app_internal.store_day('2026-11-29 01:30:00+00'), '2026-11-28'::date,
+  'A-162 - and the session''s TimeZone does not move it (Kiritimati, UTC+14)');
+reset timezone;
+
 select is((select array_agg(l.key || ':' || n order by l.key) from (select key, count(*) n from public.settings_log
-            where store_id = pg_temp.id('a_annex') and key not like 'store_settings.%' group by key) l),
+            where store_id = pg_temp.id('a_annex') and record_id is not null group by key) l),
   array['currencies:2', 'tax_groups:1', 'tender_types:12'],
-  'A-52 - and one per configuration row written: two currencies, one tax group, the tenders');
+  'A-164 - and one per configuration row written, keyed by its table with record_id set: two currencies, one tax group, the tenders');
 select is((select count(*)::int from public.settings_log l
             left join public.tender_types t on t.id = l.record_id left join public.currencies c on c.id = l.record_id left join public.tax_groups g on g.id = l.record_id
-            where l.store_id = pg_temp.id('a_annex') and l.key not like 'store_settings.%'
+            where l.store_id = pg_temp.id('a_annex') and l.record_id is not null
               and coalesce(t.store_id, c.store_id, g.store_id) is distinct from pg_temp.id('a_annex')), 0,
   'A-52 - each configuration row''s entry names that row of the new Store (record_id)');
 select is((select count(*)::int from public.settings_log l where l.store_id = pg_temp.id('a_annex')
             and (l.before is not null or l.after is null or l.actor_user_id is distinct from pg_temp.u('01') or l.manager_user_id is distinct from pg_temp.u('03'))), 0,
   'A-52, M-04 d4 - every entry is before null, after the value, the actor Eve (whose staff session it was) and the authoriser Olive (whose PIN)');
-select is((select l.after from public.settings_log l where l.store_id = pg_temp.id('a_annex') and l.key = 'store_settings.session_lapse_seconds'), '300'::jsonb,
-  'A-52 - (e.g. store_settings.session_lapse_seconds: before null, after 300)');
+select is((select l.after from public.settings_log l where l.store_id = pg_temp.id('a_annex') and l.key = 'session_lapse_seconds'), '300'::jsonb,
+  'A-52, A-164 - (e.g. session_lapse_seconds: before null, after 300)');
 -- Row 6: A-94 on each settings row and each settings_log row.
 select is((select count(*)::int from (
             select request_id, terminal_id, principal from public.settings_log where store_id = pg_temp.id('a_annex')

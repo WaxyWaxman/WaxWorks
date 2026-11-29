@@ -203,10 +203,30 @@ select throws_ok(pg_temp.settings_row('AB', jsonb_set(pg_temp.d77(), '{header,0,
   'A-156 - receipt_layout refuses an element whose on is not a boolean (its one on/off)');
 select throws_ok(pg_temp.settings_row('AB', jsonb_build_object('header', pg_temp.d77() -> 'header', 'footer', pg_temp.d77() -> 'footer', 'middle', '[]'::jsonb)), '23514', null,
   'A-156 - receipt_layout refuses a region beside header and footer');
+-- O-01 D M1 finding 1: lax jsonpath unwraps an array-valued element, so one entry
+-- naming all fourteen satisfied every presence test beside thirteen unknown names.
+select throws_ok(pg_temp.settings_row('AB', jsonb_build_object(
+                   'header', jsonb_build_array(jsonb_build_object('element',
+                               (select jsonb_agg(e -> 'element') from jsonb_array_elements((pg_temp.d77() -> 'header') || (pg_temp.d77() -> 'footer')) e), 'on', true)),
+                   'footer', (select jsonb_agg(jsonb_build_object('element', 'x' || n, 'on', false) order by n) from generate_series(1, 13) n))), '23514', null,
+  'A-156 - receipt_layout refuses an entry whose element is an array of all fourteen names beside unknown ones (finding 1: lax-mode unwrapping)');
+select throws_ok(pg_temp.settings_row('AB', jsonb_set(pg_temp.d77(), '{footer,7,element}', '{"name": "bandcamp"}')), '23514', null,
+  'A-156 - receipt_layout refuses an element that is an object, not a string');
+select throws_ok(pg_temp.settings_row('AB', jsonb_set(pg_temp.d77(), '{footer,7}', '["bandcamp"]')), '23514', null,
+  'A-156 - receipt_layout refuses an entry that is an array, not an object');
+select throws_ok(pg_temp.settings_row('AB', jsonb_set(pg_temp.d77(), '{footer,7}', '{"on": false}')), '23514', null,
+  'A-156 - receipt_layout refuses an entry with no element');
 select lives_ok(pg_temp.settings_row(null, pg_temp.d77()),
   'A-155, A-156 - a null province and d77''s arrangement are accepted');
 select throws_ok($$update public.store_settings set fiscal_year_end = '13-01' where store_id = '00000000-0000-0000-0001-0000000000a1'$$, '23514', null,
   'M-06 d64 - fiscal_year_end is a month and day, MM-DD (the contract''s form): 13-01 is refused');
+-- O-01 D M1 row 36, A-163: a real day of a non-leap year; anything else is refused by the check.
+select lives_ok(format($$update public.store_settings set fiscal_year_end = %L where store_id = '00000000-0000-0000-0001-0000000000a1'$$, d),
+  'A-163 - fiscal_year_end ' || d || ' is accepted: a real day of a non-leap year')
+  from unnest(array['03-31', '12-31', '02-28', '01-01']) d;
+select throws_ok(format($$update public.store_settings set fiscal_year_end = %L where store_id = '00000000-0000-0000-0001-0000000000a1'$$, d), '23514', null,
+  'A-163 - fiscal_year_end ' || d || ' is refused by the check')
+  from unnest(array['02-29', '02-30', '04-31', '13-01', '00-10', '3-31', '03-00', '03-31 ']) d;
 select throws_ok($$update public.store_settings set receipt_width = '72mm' where store_id = '00000000-0000-0000-0001-0000000000a1'$$, '23514', null,
   'M-06 d50 - receipt_width is one of 80mm, 58mm, letter');
 select throws_ok($$update public.store_settings set drawer_policy = 'sometimes' where store_id = '00000000-0000-0000-0001-0000000000a1'$$, '23514', null,

@@ -22,6 +22,23 @@ set role waxworks_app;   -- A-104: the whole migration runs as the owner; functi
 -- the Store's FOR UPDATE (A-159; A-144 for the organizations.log append).
 
 -- ════════════════════════════════════════════════════════════════════════════
+-- app_internal.store_day — A-162 (O-01 D M1 row 35)
+-- The calendar day a Store's clock reads at p_at: Edmonton's at v1, whatever the
+-- server's or the session's zone. Callers pass pg_catalog.now(); taking the instant
+-- as an argument lets a test name the instant (a transaction cannot move its clock).
+-- Internal (A-139): run as its caller, execute granted to nobody.
+-- ════════════════════════════════════════════════════════════════════════════
+create function app_internal.store_day(p_at timestamptz)
+returns date
+language sql
+stable
+set search_path = ''
+as $$
+  select (p_at at time zone 'America/Edmonton')::date
+$$;
+revoke execute on function app_internal.store_day(timestamptz) from public;   -- A-103, A-107; no grant (A-139)
+
+-- ════════════════════════════════════════════════════════════════════════════
 -- store_create — O (O-01 d1, d2)
 -- ════════════════════════════════════════════════════════════════════════════
 create function app.store_create(
@@ -125,10 +142,11 @@ begin
 
   -- A-112, §11 "The first real shop's settings": literals in this body, which M2
   -- replaces. A-94: every row carries the request, the terminal and the principal.
-  -- M-06 d33, d34, d59, d61, A-158: CAD one to one (the home currency), USD at 1.3.
+  -- M-06 d33, d34, d59, d61, A-158: CAD one to one (the home currency), USD at 1.3,
+  -- each last set on the Store's day (A-162: Edmonton's, not the server's).
   insert into public.currencies (id, org_id, store_id, code, rate_ppm, rate_set_on, active, request_id, terminal_id, principal)
-  values (v_cad, v_org_id, v_id, 'CAD', 1000000, current_date, true, p_request_id, v_terminal, v_principal),
-         (v_usd, v_org_id, v_id, 'USD', 1300000, current_date, true, p_request_id, v_terminal, v_principal);
+  values (v_cad, v_org_id, v_id, 'CAD', 1000000, app_internal.store_day(pg_catalog.now()), true, p_request_id, v_terminal, v_principal),
+         (v_usd, v_org_id, v_id, 'USD', 1300000, app_internal.store_day(pg_catalog.now()), true, p_request_id, v_terminal, v_principal);
   -- M-06 d14: one tax group, Alberta / AB (tax types and cells are M2's, A-53).
   insert into public.tax_groups (id, org_id, store_id, name, short_name, active, request_id, terminal_id, principal)
   values (v_tax_group, v_org_id, v_id, 'Alberta', 'AB', true, p_request_id, v_terminal, v_principal);
@@ -156,12 +174,13 @@ begin
                  {"element": "tiktok", "on": false}, {"element": "bandcamp", "on": false}]}'::jsonb,
     p_request_id, v_terminal, v_principal);
 
-  -- A-52, A-112: one settings_log row per store_settings key written with a value,
-  -- and one per configuration row — before null, after the value; both names (M-04 d4).
+  -- A-52, A-112, A-164: one settings_log row per store_settings column written, null
+  -- values included, keyed by the column alone; one per configuration row, keyed by
+  -- its table with record_id naming it — before null, after the value; both names (M-04 d4).
   insert into public.settings_log (org_id, store_id, actor_user_id, manager_user_id, key, record_id, before, after, request_id, terminal_id, principal)
-  select v_org_id, v_id, v_actor_id, v_by_id, 'store_settings.' || e.key, null, null, e.value, p_request_id, v_terminal, v_principal
+  select v_org_id, v_id, v_actor_id, v_by_id, e.key, null, null, e.value, p_request_id, v_terminal, v_principal
     from public.store_settings ss,
-         jsonb_each(jsonb_strip_nulls(to_jsonb(ss) - array['org_id', 'store_id', 'request_id', 'terminal_id', 'principal'])) e
+         jsonb_each(to_jsonb(ss) - array['org_id', 'store_id', 'request_id', 'terminal_id', 'principal']) e
    where ss.org_id = v_org_id and ss.store_id = v_id;
   insert into public.settings_log (org_id, store_id, actor_user_id, manager_user_id, key, record_id, before, after, request_id, terminal_id, principal)
   select v_org_id, v_id, v_actor_id, v_by_id, 'currencies', c.id, null::jsonb,

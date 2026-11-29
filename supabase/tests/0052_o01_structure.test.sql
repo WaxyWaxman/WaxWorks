@@ -164,5 +164,15 @@ select ok(pg_temp.src('store_account_email_set') !~* '\mauth\.',
 select ok(pg_temp.src('store_account_email_set') ~* 'update\s+public\.stores\s+s\s+set\s+store_account_email\s*=\s*v_email,\s*log\s*=',
   'A-159 - it writes store_account_email (and the log) and no other column of the Store');
 
+-- ── Row 35: A-162 — no server-zone day ────────────────────────────────────
+select is((select array_agg(f order by f) from unnest(pg_temp.two() || array['store_account_email_set']) f
+            where pg_temp.src(f) ~* '\mcurrent_date\M|\mlocaltimestamp\M'),
+  null, 'A-162 - none of the three derives a day with current_date (the server''s zone)');
+select ok(pg_temp.times('store_create', 'app_internal.store_day(pg_catalog.now())') = 2,
+  'A-162 - store_create stamps both currency rows with app_internal.store_day(pg_catalog.now())');
+select ok((select regexp_replace(p.prosrc, '--[^\n]*', '', 'g') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'app_internal' and p.proname = 'store_day') ~* 'at\s+time\s+zone\s+''America/Edmonton''\s*\)\s*::\s*date',
+  'A-162 - app_internal.store_day is (p_at at time zone ''America/Edmonton'')::date');
+
 select * from finish();
 rollback;

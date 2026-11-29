@@ -144,8 +144,16 @@ create table public.store_settings (
   stream_aging_days     integer not null,            -- M-06 d41
   receipt_width         text not null check (receipt_width in ('80mm', '58mm', 'letter')),          -- M-06 d50
   drawer_policy         text not null check (drawer_policy in ('every_sale', 'cash_tenders', 'never')),   -- M-06 d25
-  fiscal_year_end       text not null                -- M-06 d64: month and day, MM-DD (the contract's form)
-                          check (fiscal_year_end ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
+  fiscal_year_end       text not null                -- M-06 d64, A-163: MM-DD (the contract's form), a real day of a non-leap year
+                          check (case when fiscal_year_end ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+                                      -- A-163's round trip through to_date, built so it cannot raise: the
+                                      -- month's first day of 2001 (no leap year) plus the day less one,
+                                      -- formatted back, must be the value given — 02-29, 02-30, 04-31 are not.
+                                      -- (to_date of the whole value raises 22008 on 02-30 instead of
+                                      -- failing the check, and reads 00-10 as January, so it is not used so.)
+                                      then pg_catalog.to_char(pg_catalog.to_date('2001-' || substr(fiscal_year_end, 1, 2) || '-01', 'YYYY-MM-DD')
+                                                              + (substr(fiscal_year_end, 4, 2)::integer - 1), 'MM-DD') = fiscal_year_end
+                                      else false end),
   legal_name            text,                        -- M-06 d46
   address_line1         text,                        -- A-155
   address_line2         text,
@@ -180,6 +188,11 @@ create table public.store_settings (
     and jsonb_typeof(receipt_layout -> 'footer') = 'array'
     and jsonb_array_length(receipt_layout -> 'header') + jsonb_array_length(receipt_layout -> 'footer') = 14
     and not (receipt_layout @? '$.*[*] ? (!exists(@.on) || @.on.type() != "boolean")')
+    -- Finding 1 (review 2026-11-28): every entry an object whose element is a string.
+    -- The presence tests below run in lax mode, which unwraps an array-valued element,
+    -- so without this one entry naming all fourteen passed beside unknown names.
+    -- .type() is not unwrapped in lax mode, so this sees the array.
+    and not (receipt_layout @? '$.*[*] ? (@.type() != "object" || !exists(@.element) || @.element.type() != "string")')
     and receipt_layout @? '$.*[*] ? (@.element == "logo")'
     and receipt_layout @? '$.*[*] ? (@.element == "trading_name")'
     and receipt_layout @? '$.*[*] ? (@.element == "address")'

@@ -296,7 +296,8 @@ select ok(pg_temp.src('pin_setter') ~* '''holder''' and pg_temp.src('pin_setter'
 -- ── A-139: the helpers are app_internal's, and no session reaches them ─────
 create function pg_temp.helpers() returns text[] language sql immutable as $$
   select array['pin_hash', 'pin_resolve', 'lock_active_owners', 'active_owner_count', 'lock_store_assignments',
-               'initials_holder', 'pin_taken', 'pin_clash_refused', 'header', 'authoriser_recheck', 'store_set', 'pin_setter']
+               'initials_holder', 'pin_taken', 'pin_clash_refused', 'header', 'authoriser_recheck', 'store_set', 'pin_setter',
+               'store_day']   -- O-01 D M1 row 35: A-162's Store day
 $$;
 select is((select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'app_internal'),
