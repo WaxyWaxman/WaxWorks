@@ -767,7 +767,7 @@ milestones have both tracks landed.
   prototype-vs-spec divergence, which is what the prototype is for; an automated
   prototype suite is written twice. Recorded walks make the second writing cheap,
   but nobody has decided. Owner: the user.
-- **Seed data.** The `Needs` column names fixtures that exist in the prototype's
+- ~~**Seed data.**~~ — **answered 2026-11-29:** the product's seed is `supabase/seed.sql` (A-101, A-145; M1-seed), and signing in to it is [architecture](../architecture.md) A-170's global setup in `e2e/fixtures/`; a row needing more state makes it in the spec through the product. *Was:* The `Needs` column names fixtures that exist in the prototype's
   `seed.ts` in some cases and in `supabase/seed.sql` in none, since it does not
   exist. Whether the product's seed is one file for both tests and first run, or
   a fixture set per row, is undecided. Owner: `/architecture` (§7 `seed.sql`).
