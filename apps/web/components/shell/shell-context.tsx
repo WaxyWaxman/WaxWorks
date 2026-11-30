@@ -24,6 +24,8 @@ export interface IdentifyRequest {
 export type ShellValue =
   | {
       kind: "store";
+      /** The Store in session (the store account's Store). */
+      storeId: string;
       terminalId: string;
       terminalName: string;
       /** The open staff session's actor, or null. */

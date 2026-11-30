@@ -20,7 +20,7 @@ function Area() {
 }
 
 function storeShell(terminalId: string): ShellValue {
-  return { kind: "store", terminalId, terminalName: "Till 1", staff: null, identify: async () => null, setLapseSuppressed: () => {} };
+  return { kind: "store", storeId: "", terminalId, terminalName: "Till 1", staff: null, identify: async () => null, setLapseSuppressed: () => {} };
 }
 
 async function press(user: ReturnType<typeof userEvent.setup>, digits: string) {

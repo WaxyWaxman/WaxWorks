@@ -36,7 +36,8 @@ describe("E-01 d26 — on a store session, a manager-only action is authorized b
     const { user, onAuthorized, w } = await setup();
     await press(user, "1234");
     await waitFor(() => expect(onAuthorized).toHaveBeenCalledTimes(1));
-    expect(onAuthorized).toHaveBeenCalledWith({ user_id: w.people.MM, display_name: "Mara Manager", role: "manager", initials: null });
+    // A-89 (M-04-U-M1 row 1): the PIN is handed to the manager-only line, held in memory, re-sent on each write.
+    expect(onAuthorized).toHaveBeenCalledWith({ user_id: w.people.MM, display_name: "Mara Manager", role: "manager", initials: null }, "1234");
   });
 
   it("E-01 d26 — a refused PIN's text names no person, and the pad clears", async () => {
