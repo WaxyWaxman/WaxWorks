@@ -222,7 +222,9 @@ Only after `/qa ready` passes for the row (§8). Then:
   directly, which A-4 forbids the client.
   The one exception is A-170's global setup, which does the seed's Auth half
   through A-91's admin calls and `auth_user_link` on the local stack, and may
-  read (never write) seeded rows through the local CLI.
+  read seeded rows through the local CLI. Its one write is A-171's: the
+  fabricated System Administrator's `enrolment_open_until`, as `postgres`, on
+  the local stack only.
 - Assert the record where the design is permissive: a row that says "proceeds and
   raises a review flag" asserts the flag row exists with an attributable actor, not
   merely that the action succeeded.
