@@ -105,6 +105,15 @@ describe("A-171 — e2e/ makes one table write, A-171's, and reaches the databas
     expect([...code("e2e/fixtures/stack.ts").matchAll(/,\s*"write"\)/g)]).toHaveLength(1);
   });
 
+  // A-170: the setup never resets the stack. Every CLI call in stack.ts is
+  // `status` or `db query --local` — no `db reset`, `stop`, `start` (#335 re-check N1).
+  it("stack.ts calls the CLI only for status and db query --local — it never resets (A-170)", () => {
+    const calls = [...code("e2e/fixtures/stack.ts").matchAll(/supabase\(\s*\[([^\]]*)\]/g)].map((m) => m[1]!.replace(/\s+/g, " ").trim());
+    expect(calls.length).toBeGreaterThan(0);
+    for (const c of calls) expect(c).toMatch(/^("status"|"db", "query", "--local")/);
+    expect(code("e2e/fixtures/stack.ts")).not.toMatch(/["'](reset|stop|start|push|link)["']/);
+  });
+
   it("PostgREST is reached only by auth-admin.ts, and only for rpc/auth_user_link", () => {
     const rest = sources.flatMap((f) => [...code(f).matchAll(/\/rest\/v1\/[\w/]*/g)].map((m) => `${f}: ${m[0]}`));
     expect(rest).toEqual(["e2e/fixtures/auth-admin.ts: /rest/v1/rpc/auth_user_link"]);
