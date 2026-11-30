@@ -21,7 +21,7 @@ it in the course of an order. A-97's six CI jobs, in its order, are the
 Document gate, the Decision-to-test gate, Typecheck, Lint, Unit tests and the
 database tests (with Start and Rebuild as that job's setup). Playwright is a
 seventh job, `7 e2e`, that runs A-170's setup on every pull request and is not
-a required check (A-97, A-172 — *proposed, not yet ratified*).
+a required check (A-97, A-172).
 
 | Purpose | Command | Track |
 |---|---|---|
@@ -103,7 +103,7 @@ a preview like any other (A-100). The **anon key** ships in the client bundle an
 follows from holding it (RLS on every read, A-4 on every write). The
 **service-role key** is a Vercel environment variable scoped to the server
 runtime, never prefixed `NEXT_PUBLIC_`, never in a repository file, never in
-`e2e/` (A-91, A-100) — a hosted key; `e2e/` reads only the local stack's development key, from `supabase status`, against a loopback URL, and `e2e/playwright.config.ts` passes it to the `apps/web` it starts (A-170, A-172 — *proposed*). Only the Server Actions behind A-91's Auth acts (five since A-114) and A-117's passkey confirmation read it, and in the database it opens `app.auth_user_link` alone (A-114, A-118). CI holds one secret, the `ANTHROPIC_API_KEY` read by
+`e2e/` (A-91, A-100) — a hosted key; `e2e/` reads only the local stack's development key, from `supabase status`, against a loopback URL, and `e2e/playwright.config.ts` passes it to the `apps/web` it starts (A-170, A-172). Only the Server Actions behind A-91's Auth acts (five since A-114) and A-117's passkey confirmation read it, and in the database it opens `app.auth_user_link` alone (A-114, A-118). CI holds one secret, the `ANTHROPIC_API_KEY` read by
 `security-review.yml` alone (A-96, not yet ratified); `docs-check` and the six
 A-97 jobs are keyless.
 
