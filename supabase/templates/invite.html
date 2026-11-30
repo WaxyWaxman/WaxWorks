@@ -1,12 +1,12 @@
 <p>Welcome,</p>
 
-<p>You've been added to <strong>Wax Works</strong>. To finish, choose your own password:</p>
+<p>You've been added to <strong>Wax Works</strong>. To finish, create your passkey:</p>
 
-<p><a href="{{ .ConfirmationURL }}">Set my password</a></p>
+<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite">Create my passkey</a></p>
 
-<p>Only you will ever know this password — nobody at your shop or at Wax Works
-will ask you for it. After setting it you'll be asked to add a second sign-in
-step.</p>
+<p>A passkey is how you sign in to Wax Works. Your device keeps it and unlocks
+it with your fingerprint, face or device PIN, so there is nothing to remember
+and nothing anyone can ask you for. Nobody else can create it for you.</p>
 
 <p>If this link has expired, ask the person who added you to send the
 invitation again. If you weren't expecting this email, you can ignore it.</p>

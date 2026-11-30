@@ -1,12 +1,15 @@
 <p>Hello,</p>
 
-<p>Someone asked to reset the password for your <strong>Wax Works</strong>
-account. If it was you, choose a new one here:</p>
+<p>You've been sent a new way into your <strong>Wax Works</strong> account.
+To use it, create a new passkey here:</p>
 
-<p><a href="{{ .ConfirmationURL }}">Choose a new password</a></p>
+<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery">Create a new passkey</a></p>
 
-<p>If you didn't ask for this, you can ignore this email — your password
-stays as it is. Nobody at your shop or at Wax Works will ever ask you for
-your password.</p>
+<p>Your device keeps the passkey and unlocks it with your fingerprint, face or
+device PIN. Nobody at your shop or at Wax Works will ever ask you for it.</p>
+
+<p>If this link has expired, ask your shop's Owner to send another — or, if
+you are the Owner, Wax Works. If you weren't expecting this email, you can
+ignore it.</p>
 
 <p>— Wax Works</p>
