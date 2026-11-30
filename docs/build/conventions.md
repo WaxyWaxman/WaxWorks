@@ -35,7 +35,7 @@ seventh job that lands with the first `/qa automate`, not at M0 (A-97).
 | Integration tests against local Auth | vitest for token claims and Playwright's Chromium virtual authenticator for passkeys, under `tests/auth/`, against `supabase start`; the command is set by the first order that writes them (A-126) | D |
 | Decision-to-test gate | `python scripts/check_coverage.py --order docs/build/orders/<order>.md` | both |
 | Document gate | `python scripts/check_docs.py` | both |
-| End-to-end | `npx playwright test` from `e2e/` (A-85) — QA's, not the developer's (workflow §1) | neither |
+| End-to-end | `npx playwright test` from `e2e/` (A-85) — QA's, not the developer's (workflow §1). Against the local stack started **with** its mail container, from a `supabase db reset` less than 24 hours old or with `e2e/.auth/` saved by an earlier run, and `apps/web` served at `http://localhost:3000` (A-170) | neither |
 
 No task runner (A-102): the root scripts call each member directly. A tool this
 table does not name is not the developer's to add — file it under **Needs a
@@ -102,7 +102,7 @@ a preview like any other (A-100). The **anon key** ships in the client bundle an
 follows from holding it (RLS on every read, A-4 on every write). The
 **service-role key** is a Vercel environment variable scoped to the server
 runtime, never prefixed `NEXT_PUBLIC_`, never in a repository file, never in
-`e2e/` (A-91, A-100). Only the Server Actions behind A-91's Auth acts (five since A-114) and A-117's passkey confirmation read it, and in the database it opens `app.auth_user_link` alone (A-114, A-118). CI holds one secret, the `ANTHROPIC_API_KEY` read by
+`e2e/` (A-91, A-100) — a hosted key; `e2e/fixtures/` reads only the local stack's development key, from `supabase status`, against a loopback URL (A-170). Only the Server Actions behind A-91's Auth acts (five since A-114) and A-117's passkey confirmation read it, and in the database it opens `app.auth_user_link` alone (A-114, A-118). CI holds one secret, the `ANTHROPIC_API_KEY` read by
 `security-review.yml` alone (A-96, not yet ratified); `docs-check` and the six
 A-97 jobs are keyless.
 
@@ -144,7 +144,10 @@ A-97 jobs are keyless.
   before each block, **refuses to run when any Organization, any System
   Administrator or a `pin_pepper` already exists, and never runs against
   production** (A-101, A-165). The fixture rule in
-  `.claude/skills/qa/SKILL.md` §`/qa automate` says the same for `e2e/`.
+  `.claude/skills/qa/SKILL.md` §`/qa automate` says the same for `e2e/`, with one exception:
+  A-170's global setup does the Auth half for end-to-end runs through A-91's admin calls and
+  `auth_user_link`. The fabricated `system_administrators` row carries a 24-hour enrolment
+  window (A-170).
 
 ### 3.2 Every table
 
