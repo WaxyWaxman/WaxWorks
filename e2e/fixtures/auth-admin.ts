@@ -1,11 +1,12 @@
 // The seed's Auth half (A-101, A-170): the admin calls A-91's Server Actions
 // make, under the local stack's secret key, and the write-back through
 // `app.auth_user_link` — the one function the service role may execute (A-114).
-// Errors name the call and Auth's answer, never the key.
+// Every call requires the GuardedStack A-170's guard made. Errors name the
+// call and Auth's answer, never the key.
 import { randomUUID } from "node:crypto";
-import type { LocalStack } from "./stack";
+import type { GuardedStack } from "./stack";
 
-async function call(stack: LocalStack, path: string, body: unknown, profile?: string): Promise<{ status: number; body: Record<string, unknown> }> {
+async function call(stack: GuardedStack, path: string, body: unknown, profile?: string): Promise<{ status: number; body: Record<string, unknown> }> {
   const headers: Record<string, string> = {
     apikey: stack.secretKey,
     Authorization: `Bearer ${stack.secretKey}`,
@@ -29,7 +30,7 @@ async function call(stack: LocalStack, path: string, body: unknown, profile?: st
  * fabricated System Administrator's Auth user (A-170 (3)), which the invite
  * below then reaches.
  */
-export async function adminCreateUser(stack: LocalStack, user: { email: string; id?: string; password?: string; emailConfirm?: boolean }): Promise<string> {
+export async function adminCreateUser(stack: GuardedStack, user: { email: string; id?: string; password?: string; emailConfirm?: boolean }): Promise<string> {
   const r = await call(stack, "/auth/v1/admin/users", {
     email: user.email,
     ...(user.id ? { id: user.id } : {}),
@@ -46,7 +47,7 @@ export async function adminCreateUser(stack: LocalStack, user: { email: string; 
  * user if none holds the address, mails nothing, and answers the token the
  * accept page verifies.
  */
-export async function generateInvite(stack: LocalStack, email: string): Promise<{ authUserId: string; tokenHash: string }> {
+export async function generateInvite(stack: GuardedStack, email: string): Promise<{ authUserId: string; tokenHash: string }> {
   const r = await call(stack, "/auth/v1/admin/generate_link", { type: "invite", email });
   const props = (r.body.properties ?? {}) as Record<string, unknown>;
   const user = (r.body.user ?? r.body) as Record<string, unknown>;
@@ -58,7 +59,7 @@ export async function generateInvite(stack: LocalStack, email: string): Promise<
 }
 
 /** A-91's write-back: `app.auth_user_link` under the service role (A-114), `user` or `store`. The request id correlates, never authorises (A-94). */
-export async function authUserLink(stack: LocalStack, kind: "user" | "store", rowId: string, authUserId: string): Promise<void> {
+export async function authUserLink(stack: GuardedStack, kind: "user" | "store", rowId: string, authUserId: string): Promise<void> {
   const r = await call(stack, "/rest/v1/rpc/auth_user_link", { p_kind: kind, p_row_id: rowId, p_auth_user_id: authUserId, p_request_id: randomUUID() }, "app");
   if (r.status >= 300 || r.body.row_id !== rowId) throw new Error(`auth_user_link ${kind} ${rowId}: ${r.status} ${JSON.stringify(r.body)}`);
 }

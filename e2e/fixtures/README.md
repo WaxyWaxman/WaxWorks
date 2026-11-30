@@ -23,8 +23,14 @@ No row's spec exists yet; `/qa automate` writes the first.
 1. **Guard.** It reads the API URL and keys from `supabase status` only, never
    from an environment variable or a file. It refuses unless that URL is
    loopback and `PLAYWRIGHT_BASE_URL` is exactly `http://localhost:3000`, the
-   WebAuthn origin.
-2. **Plan.** It reads the seeded rows as `postgres` and compares them with
+   WebAuthn origin. The config's web server uses the same predicate, and reads
+   no key unless it passes. Every stack call takes the `GuardedStack` that only
+   this predicate makes.
+   Then a **probe**: a store sign-in with an address no Auth user holds. Its
+   request shows which Supabase the server on :3000 calls. A reused server on
+   another stack is refused here, before anything is touched.
+2. **Plan.** It reads the seeded rows as `postgres`, in read-only transactions
+   (`PGOPTIONS`), and compares them with
    `e2e/.auth/`. A principal with nothing on the stack and nothing saved is
    enrolled. A principal whose saved Auth user is the one the stack holds is
    signed in from what was saved. **Anything else is refused before anything is
@@ -48,8 +54,10 @@ No row's spec exists yet; `/qa automate` writes the first.
      The passkey is enrolled the same way. There is no write-back (A-143), and
      the window is not cleared (A-170 consequence 6).
 
-   Each session's claims are checked from the product's cookie, and a
-   personal session must carry `passkey` in `amr`.
+   Each session's claims are checked from the product's cookie. The cookie
+   must bear the name Supabase gives the guarded stack's URL, and a personal
+   session must carry `passkey` in `amr`. The setup project neither retries nor
+   traces (sr-talbot, 2026-11-30): a trace would hold the store password and session cookies.
 4. **Save.** Into the git-ignored `e2e/.auth/`:
    - `<principal>.state.json`: Playwright storage state;
    - `<principal>.json`: the passkey credential, or the store password, with

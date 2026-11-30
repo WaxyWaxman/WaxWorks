@@ -7,7 +7,9 @@
 // it through `dependencies`.
 //
 // Order of work:
-//   1. The guard (stack.ts) — before any read or write.
+//   1. The guard (stack.ts) — before any read or write — then a probe of the
+//      server on :3000: a failed store sign-in shows which Supabase it calls,
+//      and anything but the guarded stack is refused (#335 review C3).
 //   2. The plan: the seeded rows read as `postgres`, compared with e2e/.auth/.
 //      Every principal is either enrolled afresh (nothing on the stack, nothing
 //      saved) or signed in from what was saved (both agree); anything else is
@@ -20,7 +22,7 @@ import { expect, test as setup, type Browser, type BrowserContext, type Page } f
 import { adminCreateUser, authUserLink, generateInvite } from "./auth-admin";
 import { withAuthenticator } from "./passkey";
 import { PRINCIPALS, readSaved, storageStatePath, writeSaved, type Principal, type Saved } from "./principals";
-import { guard, openSysadminWindow, ORIGIN, read, SYSADMIN_AUTH_USER_ID, type LocalStack } from "./stack";
+import { guard, openSysadminWindow, ORIGIN, read, sessionCookieName, SYSADMIN_AUTH_USER_ID, type GuardedStack } from "./stack";
 
 /** The seeded addresses (seed.sql). */
 const EMAIL = {
@@ -30,6 +32,9 @@ const EMAIL = {
   /** The seed's fabricated row has no address (A-110); the setup gives its Auth user one under `.test`. */
   sysadmin: "sysadmin@seed.waxworks.test",
 } as const satisfies Record<Principal, string>;
+
+/** The probe's address: no Auth user holds it, so its sign-in is refused and changes nothing. */
+const PROBE_EMAIL = "e2e-probe@seed.waxworks.test";
 
 const LABEL: Record<Principal, string> = {
   store: "store account",
@@ -49,8 +54,8 @@ interface Row {
 
 type Step = { principal: Principal; row: Row; action: "enrol" } | { principal: Principal; row: Row; action: "reuse"; saved: Saved };
 
-function seededRows(): Map<Principal, Row> {
-  const rows = read<Row>(`select 'store' as principal, s.id::text as row_id, s.auth_user_id::text as auth_user_id, null::boolean as window_open
+function seededRows(stack: GuardedStack): Map<Principal, Row> {
+  const rows = read<Row>(stack, `select 'store' as principal, s.id::text as row_id, s.auth_user_id::text as auth_user_id, null::boolean as window_open
   from public.stores s where s.store_account_email = '${EMAIL.store}'
 union all
 select u.role, u.id::text, u.auth_user_id::text, coalesce(u.enrolment_open_until > now(), false)
@@ -62,8 +67,11 @@ select 'sysadmin', a.auth_user_id::text, (select x.id::text from auth.users x wh
 }
 
 /** Step 2: decide every principal before touching any, or refuse. */
-function plan(): Step[] {
-  const rows = seededRows();
+function plan(stack: GuardedStack): Step[] {
+  // #335 review C6: the reads run read-only; say so if they do not.
+  const [ro] = read<{ ro: string }>(stack, "select current_setting('transaction_read_only') as ro");
+  if (ro?.ro !== "on") throw new Error("e2e setup: the CLI's reads did not run read-only (PGOPTIONS was not honoured); refusing to go on");
+  const rows = seededRows(stack);
   const steps: Step[] = [];
   const problems: string[] = [];
   for (const p of PRINCIPALS) {
@@ -101,13 +109,26 @@ function plan(): Step[] {
   return steps;
 }
 
-/** The session's JWT claims, from the @supabase/ssr cookie the product set (chunked, base64url-encoded). */
-async function sessionClaims(context: BrowserContext): Promise<Record<string, unknown>> {
-  const chunk = (name: string) => Number(/\.(\d+)$/.exec(name)?.[1] ?? -1);
-  const parts = (await context.cookies(ORIGIN))
-    .filter((c) => /^sb-[^.]+-auth-token(\.\d+)?$/.test(c.name))
-    .sort((a, b) => chunk(a.name) - chunk(b.name));
-  if (!parts.length) throw new Error("no Supabase session cookie was set on the product's origin");
+/**
+ * The session's JWT claims, from the @supabase/ssr cookie the product set
+ * (chunked, base64url-encoded). #335 review C3: the cookie must carry the name
+ * Supabase gives the guarded stack's URL; any other means the server on :3000
+ * talks to another Supabase. (Two loopback stacks share a name, so the probe
+ * in beforeAll is what tells their ports apart.)
+ */
+async function sessionClaims(ctx: BrowserContext, stack: GuardedStack): Promise<Record<string, unknown>> {
+  const name = sessionCookieName(stack.url);
+  const chunk = (n: string) => Number(/\.(\d+)$/.exec(n)?.[1] ?? -1);
+  const cookies = await ctx.cookies(ORIGIN);
+  const parts = cookies.filter((c) => c.name === name || new RegExp(`^${name}\\.\\d+$`).test(c.name)).sort((a, b) => chunk(a.name) - chunk(b.name));
+  if (!parts.length) {
+    const others = cookies.filter((c) => /^sb-.+-auth-token/.test(c.name)).map((c) => c.name);
+    throw new Error(
+      others.length
+        ? `the product set ${others.join(", ")}, not ${name}: the server on ${ORIGIN} is using another Supabase than the guarded stack (${stack.url})`
+        : `no Supabase session cookie (${name}) was set on ${ORIGIN}`,
+    );
+  }
   const raw = decodeURIComponent(parts.map((c) => c.value).join(""));
   const json = raw.startsWith("base64-") ? Buffer.from(raw.slice("base64-".length), "base64url").toString("utf8") : raw;
   const token = (JSON.parse(json) as { access_token?: string }).access_token ?? "";
@@ -115,8 +136,8 @@ async function sessionClaims(context: BrowserContext): Promise<Record<string, un
 }
 
 /** The claims each principal's session must carry (A-87's hook; A-117 `passkey` in amr for a personal session). */
-async function expectSignedIn(context: BrowserContext, step: Step): Promise<void> {
-  const c = await sessionClaims(context);
+async function expectSignedIn(ctx: BrowserContext, stack: GuardedStack, step: Step): Promise<void> {
+  const c = await sessionClaims(ctx, stack);
   const want: Record<Principal, Record<string, unknown>> = {
     store: { principal: "store", store_id: step.row.row_id },
     owner: { principal: "person", user_id: step.row.row_id },
@@ -139,18 +160,46 @@ async function leave(page: Page, from: RegExp): Promise<void> {
   }
 }
 
-const context = (browser: Browser) => browser.newContext({ baseURL: ORIGIN });
+const newContext = (browser: Browser) => browser.newContext({ baseURL: ORIGIN });
+
+/**
+ * #335 review C3, before anything is touched: a store sign-in with an address
+ * no Auth user holds. The request it makes shows which Supabase the server on
+ * :3000 was built against — a reused server may be on another stack — and it
+ * must be the guarded one, port included. The sign-in is refused and writes
+ * nothing.
+ */
+async function probeServer(browser: Browser, stack: GuardedStack): Promise<void> {
+  const ctx = await newContext(browser);
+  try {
+    const page = await ctx.newPage();
+    await page.goto("/sign-in");
+    await page.getByLabel("Store account email").fill(PROBE_EMAIL);
+    await page.getByLabel("Password", { exact: true }).fill(randomBytes(12).toString("base64url"));
+    const token = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith("/auth/v1/token"), { timeout: 60_000 });
+    await page.getByRole("button", { name: "Sign in the store" }).click();
+    const seen = new URL((await token.catch(() => {
+      throw new Error(`e2e setup REFUSED (A-170): the server on ${ORIGIN} made no sign-in request, so which Supabase it uses cannot be seen`);
+    })).url()).origin;
+    if (seen !== new URL(stack.url).origin) {
+      throw new Error(`e2e setup REFUSED (A-170): the server on ${ORIGIN} signs in against ${seen}, not the guarded stack ${new URL(stack.url).origin}. Stop that server (a reused one is on another stack) and re-run.`);
+    }
+    await expect(page.getByRole("alert").filter({ hasText: "That email and password were not accepted." }), "the probe's sign-in is refused").toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+}
 
 /** E-01 d24: the store account's email and password at /sign-in. */
-async function storeSignIn(browser: Browser, step: Step, saved: Extract<Saved, { kind: "store" }>): Promise<void> {
-  const ctx = await context(browser);
+async function storeSignIn(browser: Browser, stack: GuardedStack, step: Step, saved: Extract<Saved, { kind: "store" }>): Promise<void> {
+  const ctx = await newContext(browser);
   const page = await ctx.newPage();
   await page.goto("/sign-in");
   await page.getByLabel("Store account email").fill(saved.email);
   await page.getByLabel("Password", { exact: true }).fill(saved.password);
   await page.getByRole("button", { name: "Sign in the store" }).click();
   await leave(page, /^\/sign-in/);
-  await expectSignedIn(ctx, step);
+  await expectSignedIn(ctx, stack, step);
   await ctx.storageState({ path: storageStatePath(step.principal) });
   await ctx.close();
 }
@@ -161,15 +210,15 @@ async function storeSignIn(browser: Browser, step: Step, saved: Extract<Saved, {
  * run) and is signed in with it. The credential is exported whatever happens,
  * so a passkey that exists is never lost.
  */
-async function acceptInvite(browser: Browser, step: Step, email: string, authUserId: string, tokenHash: string): Promise<void> {
-  const ctx = await context(browser);
+async function acceptInvite(browser: Browser, stack: GuardedStack, step: Step, email: string, authUserId: string, tokenHash: string): Promise<void> {
+  const ctx = await newContext(browser);
   const a = await withAuthenticator(ctx);
   try {
     await a.page.goto(`/auth/confirm?token_hash=${encodeURIComponent(tokenHash)}&type=invite`);
     await expect(a.page.getByRole("heading", { name: "Create your passkey" }), "the link opened an enrolment session").toBeVisible({ timeout: 60_000 });
     await a.page.getByRole("button", { name: "Create a passkey" }).click();
     await leave(a.page, /^\/auth\/confirm/);
-    await expectSignedIn(ctx, step);
+    await expectSignedIn(ctx, stack, step);
     await ctx.storageState({ path: storageStatePath(step.principal) });
   } finally {
     const [credential] = await a.credentials();
@@ -179,15 +228,15 @@ async function acceptInvite(browser: Browser, step: Step, email: string, authUse
 }
 
 /** E-01 d33: a saved passkey, back in a fresh authenticator, at /sign-in/personal. */
-async function passkeySignIn(browser: Browser, step: Step, saved: Extract<Saved, { kind: "passkey" }>): Promise<void> {
-  const ctx = await context(browser);
+async function passkeySignIn(browser: Browser, stack: GuardedStack, step: Step, saved: Extract<Saved, { kind: "passkey" }>): Promise<void> {
+  const ctx = await newContext(browser);
   const a = await withAuthenticator(ctx);
   try {
     await a.add(saved.credential);
     await a.page.goto("/sign-in/personal");
     await a.page.getByRole("button", { name: "Sign in with a passkey" }).click();
     await leave(a.page, /^\/sign-in/);
-    await expectSignedIn(ctx, step);
+    await expectSignedIn(ctx, stack, step);
     await ctx.storageState({ path: storageStatePath(step.principal) });
   } finally {
     // The sign count moved; the next run must present the new one.
@@ -197,7 +246,7 @@ async function passkeySignIn(browser: Browser, step: Step, saved: Extract<Saved,
   }
 }
 
-async function enrol(browser: Browser, stack: LocalStack, step: Step): Promise<void> {
+async function enrol(browser: Browser, stack: GuardedStack, step: Step): Promise<void> {
   const p = step.principal;
   if (p === "store") {
     // A-170 (1): the Auth half of store_create (A-169 (2)) with a password generated for this run.
@@ -206,7 +255,7 @@ async function enrol(browser: Browser, stack: LocalStack, step: Step): Promise<v
     await authUserLink(stack, "store", step.row.row_id, authUserId);
     const saved = { kind: "store", email: EMAIL.store, authUserId, password } as const;
     writeSaved(p, saved);
-    await storeSignIn(browser, step, saved);
+    await storeSignIn(browser, stack, step, saved);
     return;
   }
   if (p === "sysadmin") {
@@ -216,26 +265,27 @@ async function enrol(browser: Browser, stack: LocalStack, step: Step): Promise<v
     expect(invite.authUserId, "the invite reached the fabricated Auth user").toBe(SYSADMIN_AUTH_USER_ID);
     // A-171: the one table write, after the guard and immediately before enrolling.
     openSysadminWindow(stack);
-    await acceptInvite(browser, step, EMAIL.sysadmin, invite.authUserId, invite.tokenHash);
+    await acceptInvite(browser, stack, step, EMAIL.sysadmin, invite.authUserId, invite.tokenHash);
     return;
   }
   // A-170 (2): the Auth half of organization_create / user_add — an invite not mailed, linked as `user`.
   const invite = await generateInvite(stack, EMAIL[p]);
   await authUserLink(stack, "user", step.row.row_id, invite.authUserId);
-  await acceptInvite(browser, step, EMAIL[p], invite.authUserId, invite.tokenHash);
+  await acceptInvite(browser, stack, step, EMAIL[p], invite.authUserId, invite.tokenHash);
   // A-117: the real Server Action recorded the enrolment.
-  const [rec] = read<{ enrolled: boolean }>(`select passkey_enrolled_at is not null as enrolled from public.users where id = '${step.row.row_id}'`);
+  const [rec] = read<{ enrolled: boolean }>(stack, `select passkey_enrolled_at is not null as enrolled from public.users where id = '${step.row.row_id}'`);
   expect(rec?.enrolled, "A-117: the accept page's Server Action recorded the passkey").toBe(true);
 }
 
 setup.describe.configure({ mode: "serial" });
 
-let stack: LocalStack;
+let stack: GuardedStack;
 let steps: Step[];
 
-setup.beforeAll(() => {
+setup.beforeAll(async ({ browser }) => {
   stack = guard(); // 1. before anything else
-  steps = plan(); // 2. refuses before touching anything
+  await probeServer(browser, stack); // 1. the server on :3000 talks to the guarded stack
+  steps = plan(stack); // 2. refuses before touching anything
 });
 
 for (const p of PRINCIPALS) {
@@ -245,7 +295,7 @@ for (const p of PRINCIPALS) {
     setup.info().annotations.push({ type: "A-170", description: how });
     console.log(`A-170 ${p}: ${how}`);
     if (step.action === "enrol") await enrol(browser, stack, step);
-    else if (step.saved.kind === "store") await storeSignIn(browser, step, step.saved);
-    else await passkeySignIn(browser, step, step.saved);
+    else if (step.saved.kind === "store") await storeSignIn(browser, stack, step, step.saved);
+    else await passkeySignIn(browser, stack, step, step.saved);
   });
 }

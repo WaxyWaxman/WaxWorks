@@ -9,25 +9,22 @@
 // WebAuthn origin. The setup refuses any other PLAYWRIGHT_BASE_URL; the
 // prototype can still be driven with `--no-deps`, without signed-in principals.
 import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
-import { isLoopback, localStack, ORIGIN, type LocalStack } from "./fixtures/stack";
+import { checkTarget, localStack, ORIGIN } from "./fixtures/stack";
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? ORIGIN;
 
 /**
  * apps/web's server, against the local stack: its URL and keys read from
- * `supabase status` at run time, never written to a file (A-100, A-170), and
- * only for a loopback stack. With no stack running there is no server, and the
- * setup's guard says why.
+ * `supabase status` at run time, never written to a file (A-100, A-170).
+ * The setup's own guard predicate decides (#335 review C4): unless
+ * PLAYWRIGHT_BASE_URL is exactly the origin, no stack and no key are read; unless
+ * the stack is loopback, there is no server. Either way the setup's guard then
+ * refuses and says why.
  */
 function webServer(): PlaywrightTestConfig["webServer"] | undefined {
-  if (baseURL !== ORIGIN) return undefined;
-  let stack: LocalStack;
-  try {
-    stack = localStack();
-  } catch {
-    return undefined;
-  }
-  if (!isLoopback(stack.url)) return undefined;
+  const target = checkTarget(process.env.PLAYWRIGHT_BASE_URL, localStack);
+  if (!target.ok) return undefined;
+  const stack = target.stack;
   const web = "pnpm --filter @waxworks/web exec next";
   return {
     // CI serves a production build; locally `next dev`, or a server already on :3000.
@@ -62,7 +59,17 @@ export default defineConfig({
   },
   projects: [
     // A-170: the seed's Auth half and the principals' sign-ins, before any spec.
-    { name: "setup", testMatch: /fixtures\/.*\.setup\.ts$/, timeout: 180_000, use: { ...devices["Desktop Chrome"] } },
+    // No retry (#335 review C1): a second attempt after a mid-enrolment failure
+    // is refused by the plan and buries the first error. No trace (A-172,
+    // sr-talbot 2026-11-30): a setup trace holds the run's store password and
+    // session cookies, and CI uploads failure artifacts. Specs keep theirs.
+    {
+      name: "setup",
+      testMatch: /fixtures\/.*\.setup\.ts$/,
+      timeout: 180_000,
+      retries: 0,
+      use: { ...devices["Desktop Chrome"], trace: "off" },
+    },
     {
       name: "chromium",
       testMatch: /[EMOS]-\d{2}\/.*\.spec\.ts$/,
