@@ -217,11 +217,11 @@ rp_origins = ["http://localhost:3000"]
 [auth.rate_limit]
 # Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
 # A-170: 100 per hour (approved 2026-11-29 by sr-talbot, M1-e2e-sign-in row 5) —
-# room for a suite's invites, still a ceiling on a runaway loop. Local and CI
-# only; production's limit is the dashboard's. Observed 2026-11-29 on CLI 2.117.0:
-# with the local mail container and no [auth.email.smtp], the CLI hands Auth
-# GOTRUE_RATE_LIMIT_EMAIL_SENT=360000 whatever this says, so locally the figure
-# binds only once custom SMTP is configured.
+# room for a suite's invites. Local and CI only; production's limit is the
+# dashboard's. Not a ceiling here: observed 2026-11-29 on CLI 2.117.0, with the
+# local mail container and no [auth.email.smtp] the CLI hands Auth
+# GOTRUE_RATE_LIMIT_EMAIL_SENT=360000 whatever this says, so the figure binds
+# only once custom SMTP is configured.
 email_sent = 100
 # Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
 sms_sent = 30
