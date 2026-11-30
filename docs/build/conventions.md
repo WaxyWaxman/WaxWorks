@@ -146,8 +146,8 @@ A-97 jobs are keyless.
   production** (A-101, A-165). The fixture rule in
   `.claude/skills/qa/SKILL.md` §`/qa automate` says the same for `e2e/`, with one exception:
   A-170's global setup does the Auth half for end-to-end runs through A-91's admin calls and
-  `auth_user_link`. The fabricated `system_administrators` row carries a 24-hour enrolment
-  window (A-170).
+  `auth_user_link`, and opens the fabricated `system_administrators` row's enrolment window
+  on the local stack by one `update` as `postgres` — the seed writes no window (A-170, A-171).
 
 ### 3.2 Every table
 
