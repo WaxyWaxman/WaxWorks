@@ -26,7 +26,7 @@ import { namedStores } from "@/lib/wax/named-stores";
 import { useShell } from "@/components/shell/shell-context";
 import { useCrossing } from "@/components/pin/manager-line";
 import { useManagerHeader } from "@/components/pin/manager-header";
-import { answerOrRelock, UNCONFIRMED } from "@/components/refusals/wording";
+import { answerOrRelock, storeAccountUnconfirmed, UNCONFIRMED } from "@/components/refusals/wording";
 import { CREATE_STORE } from "@/lib/routes";
 import { Button } from "@/components/ui/button";
 
@@ -110,6 +110,7 @@ function StoreRow({ store, actions, reload }: { store: StoreIdentity; actions: S
           : r.account === "not_signed_out" ? { kind: "alert", text: `The store account password is changed, but the terminals of ${store.trading_name} were not signed out. Reset again.` }
           : r.account === "created" ? { kind: "status", text: "The store account was created." }
           : r.account === "unusable" ? { kind: "alert", text: "That store account email cannot be used. Ask WaxWorks to correct it." }
+          : r.account === "unconfirmed" ? { kind: "alert", text: storeAccountUnconfirmed(store.trading_name) }
           : { kind: "alert", text: "The store account could not be changed. Try again." },
       );
     } finally {

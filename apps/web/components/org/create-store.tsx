@@ -14,18 +14,18 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { StoreCreateInput } from "@waxworks/contracts";
-import type { createStore, CreatedStore } from "@/lib/auth-acts/actions";
+import type { createStore, CreatedStore, StoreAccount } from "@/lib/auth-acts/actions";
 import { useDeps } from "@/lib/wax/deps";
 import { useShell } from "@/components/shell/shell-context";
 import { useManagerHeader } from "@/components/pin/manager-header";
 import { useCrossing } from "@/components/pin/manager-line";
-import { answerOrRelock, UNCONFIRMED } from "@/components/refusals/wording";
+import { answerOrRelock, storeAccountUnconfirmed, UNCONFIRMED } from "@/components/refusals/wording";
 import { HOME, STORES } from "@/lib/routes";
 import { Button } from "@/components/ui/button";
 
 export type CreateStoreAction = (input: StoreCreateInput & { password: string }) => ReturnType<typeof createStore>;
 
-type Done = { store: CreatedStore; account: "created" | "failed" | "unusable"; renewed: boolean | null };
+type Done = { store: CreatedStore; account: StoreAccount; renewed: boolean | null };
 
 export function CreateStore({ action }: { action: CreateStoreAction }) {
   const shell = useShell();
@@ -92,6 +92,7 @@ export function CreateStore({ action }: { action: CreateStoreAction }) {
             <p role="status">{store.trading_name} exists, but that email cannot be its store account. Ask WaxWorks to correct the store account email; then reset the store account to create it.</p>
           )}
           {account === "failed" && <p role="status">{store.trading_name} has no store account yet. The store account reset on the Stores list creates it.</p>}
+          {account === "unconfirmed" && <p role="alert">{storeAccountUnconfirmed(store.trading_name)}</p>}
           {renewed === false && <p role="alert" className="text-destructive">The session could not be renewed. Sign in again to work at {store.trading_name}.</p>}
           <p>Nobody is assigned to it yet; assign people to it under Users.</p>
         </section>

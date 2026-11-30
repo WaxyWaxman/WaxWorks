@@ -96,7 +96,8 @@ export function authAdminOver(service: () => SupabaseClient, env: () => { url: s
       const out = await admin().signOut(data.session.access_token, "global");
       return out.error ? fail(out.error) : { ok: true };
     }),
-    // A-169: an Auth user the write-back refused — deleted so no orphan holds the address.
+    // A-169 (2): a store account just created whose first write-back was refused —
+    // no row holds it, so it is deleted. Never after an invite (A-169 (1)).
     deleteUser: (authUserId) => guard(async () => {
       const { error } = await admin().deleteUser(authUserId);
       return error ? fail(error) : { ok: true };

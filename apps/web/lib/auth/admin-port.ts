@@ -29,7 +29,7 @@ export interface AuthAdminPort {
 
 /** What a Server Action records when an Auth call, the write-back or A-169's deletion fails: the act, the step and the class (A-91, A-93, A-169). */
 export interface ActionLog {
-  failed(event: { act: string; step: "auth" | "link" | "cleanup"; error_class: string }): void;
+  failed(event: { act: string; step: "auth" | "set_password" | "sign_out" | "link" | "cleanup"; error_class: string }): void;
 }
 
 /** The operational log (A-92, A-93): one line, the class only. */

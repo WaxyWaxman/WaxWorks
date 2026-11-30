@@ -344,9 +344,10 @@ function PersonRow({ p, ctx }: { p: Person; ctx: RowContext }) {
 
   const reset = () => {
     // Finding 15: Auth's recovery answers success for an address it does not
-    // hold, so on a row with no Auth user a "sent" would be false. Nothing goes.
+    // hold, so on a row with no Auth user linked a "sent" would be false. The
+    // row may still have had an invite email (A-169 (3): sent, write-back lost).
     if (!p.linked) {
-      setMessage({ kind: "status", text: `No invite has gone to ${p.display_name} yet, so there is nothing to reset. Use Re-send invite.` });
+      setMessage({ kind: "status", text: `${p.display_name} has no sign-in linked yet, so there is nothing to reset. Use Re-send invite.` });
       return;
     }
     void run("sendReset", async (h) => {
