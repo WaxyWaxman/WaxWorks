@@ -2,7 +2,7 @@
 
 **Flow:** none — the seed serves every M1 flow and belongs to none ([architecture](../../architecture.md) A-101, A-145). Its rows cite A-n decisions and the flow decisions of the functions it calls.
 **Milestone / track:** M1 / D. *The lane hook reads a track only from an `<ID>-<D|U>-M<n>.md` name, so for this file it enforces none, as for M0; the work is D's tree alone — `supabase/` and `tests/auth/` — and the developer keeps to it.*
-**Status:** In review — rework rows 15–19 built 2026-11-29 on `build/m1-seed-rework`. Was: Approved — rework, 2026-11-28: rows 15–19 added at review and approved by sr-talbot (findings 1–3, 5, 6; A-165 ratified). The build [#310] merged before the review closed, so the rework is a new pull request cut from `main`; rows 1–14's Evidence stands and is corrected where findings 8 and 9 say
+**Status:** Accepted — 2026-11-29, on sr-talbot's instruction in session; verdict written by the coordinator. *Was:* In review — rework rows 15–19 built 2026-11-29 on `build/m1-seed-rework`, a second pass for findings 14–32 (finding 33), re-checked against `0c0b022`, merged as [#315](https://github.com/WaxyWaxman/WaxWorks/pull/315). Before that: Approved — rework, 2026-11-28: rows 15–19 added at review and approved by sr-talbot (findings 1–3, 5, 6; A-165 ratified). The build [#310] merged before the review closed, so the rework is a new pull request cut from `main`; rows 1–14's Evidence stands and is corrected where findings 8 and 9 say
 **Approved by:** sr-talbot, 2026-11-28 — as drafted, in session; recorded by the coordinator. **At approval** the Needs a human items were settled: the recommended seeded values and the unassigned Owner (no initials, no PIN) are the values the Checklist's *approved under Needs a human* means; row 11 reads *an Organization that already exists* as *any Organization*. The sign-in gap and §11's question stay as written, for their owners.
 **Pull request:** [#309](https://github.com/WaxyWaxman/WaxWorks/pull/309) (the order); the build [#310](https://github.com/WaxyWaxman/WaxWorks/pull/310), merged 2026-11-29 (`24ace6c` on `main`) while the review was still running — CI green; a fix the review asks for goes in a rework pull request; the rework [#315](https://github.com/WaxyWaxman/WaxWorks/pull/315), branch `build/m1-seed-rework` (rows 15–19 and findings 14–32)
 **Register rows:** none directly — no register row is a whole flow the seed delivers. The seeded Organization is what local runs of the M1 **U** orders and, at M6, the *seeded trading day* (§8) start from; see Needs a human on signing in to it.
@@ -119,7 +119,40 @@ _Fixes re-checked 2026-11-29 against `0c0b022` by `qa-reviewer` (findings only, 
 
 ## Verdict
 
-_Pending — coordinator, date_
+**Accepted 2026-11-29** by sr-talbot (in session: *"Accept m1"*), written by the coordinator.
+
+**Checklist.** Every row is accounted for: `19/19 checklist rows accounted for; 0 error(s)`. All 19 are `Done`; none is `Deferred`, so this acceptance has no deferral to record.
+
+**Findings.**
+- No finding was blocking. Finding 1, the only one touching a decision, became row 15 (A-165) and is `fixed`.
+- The `should` findings are fixed except 21, which is not against the Checklist and stays under Needs a human: 14, 15, 20, 26 and 27 are fixed.
+- The rest are observations.
+
+**The reviewer's own run** (`qa-reviewer`) was against `0c0b022`, the head that merged as [#315](https://github.com/WaxyWaxman/WaxWorks/pull/315):
+- `supabase db reset`: exit 0.
+- `supabase test db`: `Files=30, Tests=1468 Result: PASS`.
+- `pnpm test:repo`: `633 passed (633)`.
+- `check_coverage --order`: 19/19.
+- CI on #315: all pass.
+
+Earlier review runs: `pnpm test:auth`, with the agent environment unset, gave `65 passed (65)` at `5c597d5`. **The build:** [#310](https://github.com/WaxyWaxman/WaxWorks/pull/310), the rework [#315](https://github.com/WaxyWaxman/WaxWorks/pull/315), and the findings and re-check [#312](https://github.com/WaxyWaxman/WaxWorks/pull/312), [#316](https://github.com/WaxyWaxman/WaxWorks/pull/316).
+
+**Closed at this Verdict:** §11's *How a migration-time write is attributed*, for the seed. Every seeded log names an actor (A-145 for the Organization; `store_create` and `user_add` name the seeded Owner). §11 and plan.md §4 now carry only the migration half (finding 11): A-112's M2 backfill, a production write by migration, has no named actor. Owner: `/architecture` before M2 D.
+
+### Needs a human (at acceptance)
+
+Every item below was already open; none blocks.
+- **For `/architecture`:**
+  - **Finding 21:** the window before the pepper, which needs A-165's consequence or a runbook order.
+  - **Finding 22:** does `db reset --linked` keep `vault.secrets`?
+  - **Finding 12:** may a seeded log record an `invite_sent` that never happened?
+  - **Row 17's reach:** the person shape through the hook needs a fixture Auth user.
+- **For the approver:** row 7's database-wide `auth.users` count, left as written.
+- **For `/qa`:**
+  - **Finding 13:** the register's *Seed data* open question is stale.
+  - **Signing in to the seeded Organization:** the M1 U orders worked around it. This goes to `/qa ready M1`, since the end-to-end rows need a way in.
+
+**M1 is complete on both tracks with this acceptance**: see [status.md](../status.md). Next: `/qa ready M1`.
 
 ### Needs a human
 
