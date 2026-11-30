@@ -61,10 +61,24 @@ describe("A-91 — the service-role key is read only in a server-side handler an
     }
   });
 
-  it("A-91 — only Server Actions import the service-role module", () => {
+  // M-04-U-M1 row 24: the Auth acts' Server Actions reach the module through one
+  // server-only composition root, app/(auth)/actions/deps.ts, which only
+  // "use server" files import.
+  const ACTION_DEPS = join(root, "app", "(auth)", "actions", "deps.ts");
+
+  it("A-91 — only Server Actions import the service-role module, directly or through the actions' server-only root", () => {
     const importers = source.filter((p) => imports(p).includes(SERVICE));
-    expect(importers.map(rel)).toEqual(["app/(auth)/auth/confirm/actions.ts"]);
-    for (const p of importers) expect(directive(p)).toBe("use server");
+    expect(importers.map(rel).sort()).toEqual(["app/(auth)/actions/deps.ts", "app/(auth)/auth/confirm/actions.ts"]);
+    for (const p of importers.filter((x) => x !== ACTION_DEPS)) expect(directive(p)).toBe("use server");
+    expect((text.get(ACTION_DEPS) ?? "").match(/^\s*import\s+["'][^"']+["'];/m)?.[0].trim()).toBe('import "server-only";');
+    const depsImporters = source.filter((p) => imports(p).includes(ACTION_DEPS)).map(rel).sort();
+    expect(depsImporters).toEqual(["app/(auth)/actions/organizations.ts", "app/(auth)/actions/people.ts", "app/(auth)/actions/stores.ts"]);
+    for (const p of depsImporters) expect(directive(join(root, p)), p).toBe("use server");
+  });
+
+  it("A-91 — every Auth admin call is the service module's: no other source file names supabase-js's admin API (M-04-U-M1 row 24)", () => {
+    const admin = source.filter((p) => /auth\.admin\b|\badmin\(\)\./.test(text.get(p) ?? "")).map(rel);
+    expect(admin).toEqual(["lib/supabase/service.ts"]);
   });
 
   it("A-91 — SUPABASE_SECRET_KEY is read in one file, and never under a NEXT_PUBLIC_ name", () => {
@@ -111,7 +125,9 @@ describe("A-98 — the fake is chosen by an explicit client at the composition r
 
   it("A-98 — the WaxClient is built once at the root; the fake is imported by tests only", () => {
     const realBuilders = source.filter((p) => /createSupabaseWaxClient\(/.test(text.get(p) ?? "")).map(rel).sort();
-    expect(realBuilders).toEqual(["app/providers.tsx", "lib/supabase/service.ts"]);
+    // The browser's root, the service role's, and the request-scoped client a
+    // Server Action calls the definer function with (A-91, M-04-U-M1).
+    expect(realBuilders).toEqual(["app/providers.tsx", "lib/supabase/server.ts", "lib/supabase/service.ts"]);
     const fakeImport = /from\s+["']@waxworks\/contracts\/fake["']/;
     for (const p of source) expect(text.get(p) ?? "", rel(p)).not.toMatch(fakeImport);
     const tests = all.filter(isTest).filter((p) => fakeImport.test(text.get(p) ?? ""));
@@ -147,5 +163,42 @@ describe("A-2 — till screens are client components; back-office screens are se
       expect(existsSync(join(root, f)), f).toBe(true);
     }
     expect(directive(join(root, "app/(auth)/auth/confirm/actions.ts"))).toBe("use server");
+  });
+});
+
+describe("A-2 with conventions §4 and §7 — the Users area, Create Store and Create Organization sit in the route group that renders them (M-04-U-M1 row 37)", () => {
+  it.each([
+    "app/(back)/users/page.tsx",
+    "app/(back)/users/layout.tsx",
+    "app/(org)/stores/page.tsx",
+    "app/(org)/stores/new/page.tsx",
+    "app/(org)/stores/layout.tsx",
+    "app/(admin)/admin/page.tsx",
+    "app/(admin)/admin/organizations/new/page.tsx",
+    "app/(admin)/layout.tsx",
+  ])("A-2 — %s is a server-rendered route of its group, not a client component", (f) => {
+    expect(existsSync(join(root, f)), f).toBe(true);
+    expect(directive(join(root, f)), f).toBeNull();
+  });
+
+  it("A-2 — the screens they mount are client components, and the Auth acts are Server Actions under app/(auth)", () => {
+    for (const f of ["components/users/users-area.tsx", "components/org/create-store.tsx", "components/org/stores-list.tsx", "components/admin/create-organization.tsx", "components/admin/admin-shell.tsx"]) {
+      expect(directive(join(root, f)), f).toBe("use client");
+    }
+    for (const f of ["app/(auth)/actions/people.ts", "app/(auth)/actions/stores.ts", "app/(auth)/actions/organizations.ts"]) {
+      expect(directive(join(root, f)), f).toBe("use server");
+    }
+  });
+});
+
+describe("A-98 — every screen takes its WaxClient and Auth port from the composition root (M-04-U-M1 row 38)", () => {
+  it("A-98 — the new screens import no Supabase module and read no process.env", () => {
+    const screens = source.filter((p) => /^components\/(users|org|admin|refusals)\//.test(rel(p)));
+    expect(screens.length).toBeGreaterThan(4);
+    for (const p of screens) {
+      const src = text.get(p) ?? "";
+      expect(src, rel(p)).not.toMatch(/process\.env/);
+      expect(src, rel(p)).not.toMatch(/from\s+["'](@supabase\/|@\/lib\/supabase\/)/);
+    }
   });
 });

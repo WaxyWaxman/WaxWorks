@@ -1,11 +1,8 @@
-// E-01 d36's landing for an Owner whose Organization has no Store. The Create
-// Store form is M-04-U-M1's (A-111; this order's approval); the route exists so
-// the shell's guard has somewhere to land.
+// O-01 d2's Create Store (A-111), and E-01 d36's landing for an Owner whose
+// Organization has no Store. The Auth half is a Server Action (A-91).
+import { CreateStore } from "@/components/org/create-store";
+import { createStoreAction } from "@/app/(auth)/actions/stores";
+
 export default function CreateStorePage() {
-  return (
-    <main className="mx-auto mt-16 w-96">
-      <h1 className="text-lg font-semibold">Create Store</h1>
-      <p className="text-sm text-muted-foreground">Your Organization has no Store yet. Create one to begin.</p>
-    </main>
-  );
+  return <CreateStore action={createStoreAction} />;
 }

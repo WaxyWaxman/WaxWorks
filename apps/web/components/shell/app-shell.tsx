@@ -12,7 +12,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useDeps } from "@/lib/wax/deps";
 import type { Claims } from "@/lib/auth/claims";
-import { SIGN_IN } from "@/lib/routes";
+import { ADMIN, SIGN_IN } from "@/lib/routes";
 import { StoreShell } from "./store-shell";
 import { PersonalShell } from "./personal-shell";
 import { storeSessionKey, useStaffSessions } from "./staff-sessions";
@@ -48,6 +48,13 @@ export function AppShell({ storeScoped, children }: { storeScoped: boolean; chil
     if (signedOut) router.replace(SIGN_IN);
   }, [signedOut, router]);
 
+  // S-01 d1, d4: a System Administrator's session lands in the administration
+  // area, not the Store pick; nothing of any Store is drawn for it.
+  const sysadmin = state.status === "ready" && claims?.principal === "sysadmin";
+  useEffect(() => {
+    if (sysadmin) router.replace(ADMIN);
+  }, [sysadmin, router]);
+
   // E-01 d5, d24: a staff session lives on one store session only. Claims that
   // are anything else — none (a dropped or signed-out session), a personal
   // session, an enrolment — end the held one, so a later store session at the
@@ -69,6 +76,6 @@ export function AppShell({ storeScoped, children }: { storeScoped: boolean; chil
       return <p className="p-4 text-sm">Finish creating your passkey from the link in your email. Nothing else opens until you do.</p>;
     default:
       // A System Administrator reaches the administration area and nothing of any Store (S-01 d1).
-      return <p className="p-4 text-sm">This session reaches no Store.</p>;
+      return <p className="p-4 text-sm">This session reaches no Store. Opening the administration area…</p>;
   }
 }

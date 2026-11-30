@@ -20,7 +20,12 @@ export interface PinPadProps {
   terminalId: string;
   /** The open staff session's actor, or null (A-120). */
   staff: Actor | null;
-  onAuthorized(manager: Actor): void;
+  /**
+   * The PIN that resolved, with whom it named: an M / O write on a store
+   * session sends it again, since every manager-only write resolves the PIN
+   * itself (A-89, E-01 d32). The manager line holds it for the crossing only.
+   */
+  onAuthorized(manager: Actor, pin: string): void;
   /** What crossing this line opens — shown above the pad. */
   area?: string;
 }
@@ -63,7 +68,7 @@ export function PinPad({ terminalId, staff, onAuthorized, area }: PinPadProps) {
         p_actor_initials: staff?.initials ?? null,
       });
       setMessage(null);
-      authorizedRef.current({ user_id: m.user_id, display_name: m.display_name, role: m.role, initials: null });
+      authorizedRef.current({ user_id: m.user_id, display_name: m.display_name, role: m.role, initials: null }, pin);
     } catch (e) {
       const key = refusalOf(e)?.key ?? null;
       if (key === "pin_line_closed") setMessage(closedText(refusalOf(e)?.detail));

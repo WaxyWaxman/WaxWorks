@@ -114,12 +114,13 @@ function StaffLayer({ storeId, sessionKey, terminal, children }: { storeId: stri
 
   const value: ShellValue = useMemo(() => ({
     kind: "store",
+    storeId,
     terminalId: terminal.terminal_id,
     terminalName: terminal.name,
     staff: snap.actor,
     identify,
     setLapseSuppressed: (on: boolean) => session.setSuppressed(on),
-  }), [terminal, snap.actor, identify, session]);
+  }), [storeId, terminal, snap.actor, identify, session]);
 
   const signOut = async () => {
     sessions.end();
