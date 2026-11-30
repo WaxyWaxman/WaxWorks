@@ -87,6 +87,8 @@ export interface LocalStack {
   url: string;
   publishableKey: string;
   secretKey: string;
+  /** The mail container's web API (Mailpit), or null when the stack was started without it (`-x mailpit`). */
+  mailUrl: string | null;
 }
 
 let stack: LocalStack | undefined;
@@ -100,7 +102,7 @@ export function local(): LocalStack {
   const publishableKey = json.PUBLISHABLE_KEY;
   const secretKey = json.SECRET_KEY;
   if (!url || !publishableKey || !secretKey) throw new Error("supabase status gave no API_URL or keys: is `supabase start` running?");
-  stack = { url, publishableKey, secretKey };
+  stack = { url, publishableKey, secretKey, mailUrl: json.MAILPIT_URL || json.INBUCKET_URL || null };
   return stack;
 }
 
