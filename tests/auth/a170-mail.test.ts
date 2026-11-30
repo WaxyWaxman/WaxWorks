@@ -1,8 +1,9 @@
 // M1-e2e-sign-in (D) rows 3–5 — what Auth actually mails on the local stack (A-170).
 //
 // What test:repo cannot show: that the CLI hands the templates and site_url to
-// Auth, so an invite sent through Auth — as A-91's Server Action sends it, with
-// `inviteUserByEmail` (apps/web/lib/supabase/service.ts) — arrives with a link to
+// Auth, so an invite sent through Auth — by A-91's own port, `authAdminOver` in
+// apps/web/lib/supabase/service.ts, the seam A-126's suites reach the local stack
+// through (finding 7: no second copy of the call to drift from it) — arrives with a link to
 // the product's own accept page on the WebAuthn origin; and that a suite's worth
 // of invites is not refused by the hourly email limit. The message is read from
 // the mail container's API, as an end-to-end row whose subject is a send reads it
@@ -13,6 +14,8 @@
 // mail URL and these rows are skipped, saying so; they are not passed.
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, describe, expect, it } from "vitest";
+import { ACCEPT } from "../../apps/web/lib/routes";
+import { authAdminOver } from "../../apps/web/lib/supabase/service";
 import { deleteAuthUser, local, runId } from "./harness";
 
 const ORIGIN = "http://localhost:3000";
@@ -20,16 +23,22 @@ const stack = local();
 const mail = stack.mailUrl;
 if (!mail) console.warn("a170-mail: SKIPPED — `supabase status` names no mail container; start Supabase without `-x mailpit` to run M1-e2e-sign-in rows 3–5");
 
-const admin = createClient(stack.url, stack.secretKey, { auth: { persistSession: false, autoRefreshToken: false } }).auth.admin;
+/** A-91's Auth admin port over the local stack's service role, as a Server Action builds it (serviceAuthAdmin) with this stack's keys. */
+const port = authAdminOver(
+  () => createClient(stack.url, stack.secretKey, { auth: { persistSession: false, autoRefreshToken: false } }),
+  () => ({ url: stack.url, publishableKey: stack.publishableKey }),
+  `${ORIGIN}${ACCEPT}`,
+);
 const run = runId();
 const created: string[] = [];
 const messages: string[] = [];
 
-/** Invites `email` exactly as A-91's Server Action does (service.ts `invite`), answering the Auth user id or the error. */
+/** Invites `email` through the port's `invite` — the call A-91's Server Action makes — answering the Auth user id or the error class. */
 async function invite(email: string): Promise<{ id: string | null; error: string | null }> {
-  const { data, error } = await admin.inviteUserByEmail(email, { redirectTo: `${ORIGIN}/auth/confirm` });
-  if (data.user) created.push(data.user.id);
-  return { id: data.user?.id ?? null, error: error ? `${error.status ?? ""} ${error.message}` : null };
+  const sent = await port.invite(email);
+  if (!sent.ok) return { id: null, error: sent.errorClass };
+  created.push(sent.authUserId);
+  return { id: sent.authUserId, error: null };
 }
 
 /** The delivered message to `email`, polled from Mailpit's API for up to 10 seconds; null if none arrives. */

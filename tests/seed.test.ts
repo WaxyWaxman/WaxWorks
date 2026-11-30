@@ -236,62 +236,19 @@ describe("A-165 — the seed refuses, before writing anything, a database that a
   });
 });
 
-describe("A-170 (3), A-110 as amended — the seed opens a 24-hour enrolment window on the fabricated System Administrator row (docs/build/orders/M1-e2e-sign-in.md row 1)", () => {
-  const insertAt = code.search(/insert\s+into\s+public\.system_administrators/i);
-  const insert = insertAt < 0 ? "" : (/insert\s+into\s+public\.system_administrators[\s\S]*?;/i.exec(code.slice(insertAt))?.[0] ?? "");
-  const columns = /system_administrators\s*\(([^)]*)\)/i.exec(insert)?.[1]?.split(",").map((c) => c.trim()) ?? [];
-  const values = (() => {
-    const v = insert.search(/\bvalues\s*\(/i);
-    return v < 0 ? [] : splitTopLevel(parenArgs(insert, insert.indexOf("(", v)));
-  })();
+describe("A-171 — the seed writes no enrolment window: the fabricated System Administrator row stays as A-110 and A-145 made it, enrolment_open_until null (docs/build/orders/M1-e2e-sign-in.md row 7)", () => {
+  const insert = /insert\s+into\s+public\.system_administrators\s*\(([^)]*)\)/i.exec(code);
+  const columns = insert?.[1]?.split(",").map((c) => c.trim().toLowerCase()) ?? [];
 
-  it("the fabricated row's enrolment_open_until is now() + interval '24 hours'", () => {
-    const i = columns.indexOf("enrolment_open_until");
-    expect(i, `columns: ${columns.join(", ")}`).toBeGreaterThan(-1);
-    expect((values[i] ?? "").replace(/\s+/g, " ")).toMatch(/^now\(\) \+ interval '24 hours'$/i);
+  it("the A-110 insert names no enrolment_open_until: its columns are auth_user_id, name and active", () => {
+    expect(insert, "the A-110 insert").not.toBeNull();
+    expect(columns).toEqual(["auth_user_id", "name", "active"]);
   });
 
-  it("the window is written inside the one do block, after A-165's refusal — by the insert, so the seed still writes no other public table (M1-seed rows 11, 15)", () => {
-    const block = /\bdo\s+\$\$([\s\S]*?)\$\$\s*;/.exec(code);
-    expect(block).not.toBeNull();
-    const start = block!.index;
-    const end = start + block![0].length;
-    const at = code.search(/enrolment_open_until/);
-    expect(at).toBeGreaterThan(start);
-    expect(at).toBeLessThan(end);
-    expect(at).toBeGreaterThan(refusalBlock(code)?.at ?? Infinity);
-    expect([...code.matchAll(/enrolment_open_until/g)]).toHaveLength(1);
-  });
-
-  it("a comment naming A-170 precedes the write", () => {
-    const at = raw.search(/^\s*insert\s+into\s+public\.system_administrators/im);
-    expect(at).toBeGreaterThan(-1);
-    expect(commentAbove(at)).toMatch(/A-170/);
+  it("the seed writes enrolment_open_until nowhere — A-170's setup opens the window, on the local stack only", () => {
+    expect(code).not.toMatch(/enrolment_open_until/i);
   });
 });
-
-/** A comma-separated list split at depth 0, outside string literals. */
-function splitTopLevel(args: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let inStr = false;
-  let cur = "";
-  for (const ch of args) {
-    if (ch === "'") inStr = !inStr;
-    if (!inStr) {
-      if (ch === "(") depth++;
-      if (ch === ")") depth--;
-      if (ch === "," && depth === 0) {
-        parts.push(cur.trim());
-        cur = "";
-        continue;
-      }
-    }
-    cur += ch;
-  }
-  parts.push(cur.trim());
-  return parts;
-}
 
 describe("A-101, A-87 — the claims the seed sets are the hook's, and where they differ the file says why", () => {
   it("a comment naming the missing `sub` precedes every personal-session claims block (the seeded Owner has no Auth user)", () => {

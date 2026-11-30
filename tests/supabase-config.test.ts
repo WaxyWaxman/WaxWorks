@@ -152,3 +152,18 @@ describe("E-01 d33 — a Manager or Owner signs in with a passkey and no passwor
     expect(html).toMatch(/passkey/i);
   });
 });
+
+describe("M-04 d38 — an Owner sends a re-enrolment link, and only an Organization's only Owner asks a System Administrator (finding 3, wording settled 2026-11-30 by sr-talbot)", () => {
+  const text = () => template("recovery").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+  it("recovery.html sends the reader to an Owner, and to Wax Works only if they are the only Owner", () => {
+    expect(text()).toContain(
+      "If this link has expired, ask an Owner of your shop to send a new one; if you are the only Owner, contact Wax Works.",
+    );
+  });
+
+  it("recovery.html offers no Owner but the only one a route to Wax Works, and never says the shop has one Owner", () => {
+    expect(text()).not.toMatch(/if you are the Owner/i);
+    expect(text()).not.toMatch(/your shop's Owner/i);
+  });
+});
