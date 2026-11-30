@@ -8,9 +8,10 @@ import { createFakeAuthAdmin, spyLog, type FakeAuthAdmin } from "./fake-auth-adm
 
 const SERVICE = { principal: "service" as const, org_id: null, store_id: null, user_id: null, terminal_id: null };
 
-export function testActions(caller: WaxClient, state: FakeClient, auth: FakeAuthAdmin = createFakeAuthAdmin()) {
+/** `wrapService` lets a test stand between the action and auth_user_link (A-169 (3): a lost answer). */
+export function testActions(caller: WaxClient, state: FakeClient, auth: FakeAuthAdmin = createFakeAuthAdmin(), wrapService: (s: WaxClient) => WaxClient = (s) => s) {
   const log = spyLog();
-  const d: ActionDeps = { wax: caller, service: state.withSession(SERVICE), auth, log };
+  const d: ActionDeps = { wax: caller, service: wrapService(state.withSession(SERVICE)), auth, log };
   return {
     auth,
     log,

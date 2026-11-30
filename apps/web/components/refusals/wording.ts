@@ -37,6 +37,16 @@ export function answerOrRelock(
 export const UNCONFIRMED_ORGANIZATION = "Could not confirm. Do not try again: ask a project owner to check whether the Organization was created.";
 
 /**
+ * A store account the action could not confirm (A-169 (3), or a failed
+ * deletion; finding 58): an Auth user may hold the address with no Store
+ * holding it, so a reset would meet `email_exists`. WaxWorks clears it by
+ * address under the runbook first.
+ */
+export function storeAccountUnconfirmed(tradingName: string): string {
+  return `${tradingName}'s store account could not be confirmed. Do not reset it yet: WaxWorks must clear it first.`;
+}
+
+/**
  * What a Re-send invite came to (A-114, A-169; `unusable` sends nothing else,
  * sr-talbot's interim answer, recorded in plan.md). On a linked row `unusable`
  * means Auth holds the address confirmed — the invite was accepted, no passkey

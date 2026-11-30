@@ -582,7 +582,7 @@ describe("A-114 with M-04 d38 — Send reset on a Manager's or Owner's row, Owne
     const { user, actions } = asOwner(w);
     const mm = await row("Mara Manager");
     await user.click(within(mm).getByRole("button", { name: "Send reset" }));
-    expect((await within(mm).findByRole("status")).textContent).toBe("No invite has gone to Mara Manager yet, so there is nothing to reset. Use Re-send invite.");
+    expect((await within(mm).findByRole("status")).textContent).toBe("Mara Manager has no sign-in linked yet, so there is nothing to reset. Use Re-send invite.");
     expect(actions.auth.calls).toEqual([]);
     expect(w.fake.inspect().log.some((l) => l.subject_id === w.people.MM && l.action === "reset_link_sent")).toBe(false);
   });

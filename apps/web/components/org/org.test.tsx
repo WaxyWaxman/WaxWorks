@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { WaxClient } from "@waxworks/contracts";
 import type { FakeClient } from "@waxworks/contracts/fake";
 import { fakeReader, makeDeps, renderWith } from "@/test-support/deps";
 import { claims, createFakeAuth, type FakeAuth } from "@/test-support/fake-auth";
@@ -33,9 +34,9 @@ type Screen = "create" | "list";
 
 type Acts = ReturnType<typeof testActions>["stores"];
 
-function open(w: World, client: FakeClient, shell: ShellValue, which: Screen, auth: FakeAuth = createFakeAuth(), tamper?: (a: Acts) => Acts) {
+function open(w: World, client: FakeClient, shell: ShellValue, which: Screen, auth: FakeAuth = createFakeAuth(), tamper?: (a: Acts) => Acts, wrapService?: (s: WaxClient) => WaxClient) {
   const rec = recording(client);
-  const actions = testActions(rec.client, w.fake);
+  const actions = testActions(rec.client, w.fake, undefined, wrapService);
   const acts = tamper ? tamper(actions.stores) : actions.stores;
   renderWith(makeDeps({ wax: rec.client, reader: fakeReader(client), auth }), (
     <ShellContext.Provider value={shell}>
@@ -247,6 +248,50 @@ describe("A-169 with O-01 d15 — a store account not made, or made and refused 
     await fillStore(user, { name: "Warm Wax", email: "c@wx.test", password: "pw-123456" });
     await user.click(screen.getByRole("button", { name: "Create Store" }));
     expect(await screen.findByText("Warm Wax has no store account yet. The store account reset on the Stores list creates it.")).toBeTruthy();
+  });
+});
+
+describe("A-169 (3) as noted (#324) — a lost write-back answer: a retry refused linked is a created store account; two failures are an orphan the reset cannot fix (findings 57, 58)", () => {
+  /** auth_user_link failing with no refusal key: `before` throws first; `after` commits, then the answer is lost. */
+  const lose = (failures: number, mode: "before" | "after") => (s: WaxClient): WaxClient => {
+    let n = 0;
+    return {
+      rpc: async (fn, args) => {
+        if (fn !== "auth_user_link" || ++n > failures) return s.rpc(fn, args);
+        if (mode === "after") await s.rpc(fn, args);
+        throw new TypeError("fetch failed");
+      },
+    };
+  };
+  const ORPHAN = "Warm Wax's store account could not be confirmed. Do not reset it yet: WaxWorks must clear it first.";
+
+  it("A-169 (3), finding 57 — Create Store whose write-back committed with its answer lost: the screen says the store account is ready", async () => {
+    const w = await makeWorld();
+    const { user, actions } = open(w, ownerAt(w, w.storeA), personShell(olive(w), w.storeA), "create", createFakeAuth(), undefined, lose(1, "after"));
+    await fillStore(user, { name: "Warm Wax", email: "c@wx.test", password: "pw-123456" });
+    await user.click(screen.getByRole("button", { name: "Create Store" }));
+    expect(await screen.findByText("Its store account is ready: sign a terminal in with that email and password.")).toBeTruthy();
+    expect(screen.queryByText(/has no store account yet/)).toBeNull();
+    expect(actions.auth.methods()).toEqual(["createUser"]);
+  });
+
+  it("A-169 (3), finding 58 — Create Store whose write-back failed twice: could not be confirmed, and the Owner is not sent to the reset", async () => {
+    const w = await makeWorld();
+    const { user } = open(w, ownerAt(w, w.storeA), personShell(olive(w), w.storeA), "create", createFakeAuth(), undefined, lose(2, "before"));
+    await fillStore(user, { name: "Warm Wax", email: "c@wx.test", password: "pw-123456" });
+    await user.click(screen.getByRole("button", { name: "Create Store" }));
+    expect(await screen.findByText(ORPHAN)).toBeTruthy();
+    expect(screen.queryByText(/reset on the Stores list creates it/)).toBeNull();
+  });
+
+  it("A-169 (3), finding 58 — the reset creating a missing store account, its write-back failed twice: the same words on the Stores list", async () => {
+    const w = await makeWorld();
+    const { user } = open(w, ownerAt(w, w.storeA), personShell(olive(w), w.storeA), "list", createFakeAuth(), undefined, lose(2, "before"));
+    const a = await screen.findByRole("region", { name: "Hot Wax" });
+    await user.click(within(a).getByRole("button", { name: "Reset store account" }));
+    await user.type(within(a).getByLabelText("New store account password"), "n3w-pass");
+    await user.click(within(a).getByRole("button", { name: "Reset" }));
+    expect(await within(a).findByText("Hot Wax's store account could not be confirmed. Do not reset it yet: WaxWorks must clear it first.")).toBeTruthy();
   });
 });
 

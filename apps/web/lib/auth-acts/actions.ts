@@ -42,20 +42,26 @@ export type Refused = { ok: false; refusal: Refusal };
 
 /**
  * What became of an invite after the function committed (A-91's accepted
- * consequence): `failed` — no usable link went and the row is re-sendable;
- * `unusable` — Auth already holds the address, confirmed, or for another row.
+ * consequence): `failed` — the row is left unlinked and re-sendable, though an
+ * email may have gone (the invite was sent and the write-back failed twice,
+ * A-169 (3)); `unusable` — Auth holds the address confirmed, or for another row.
  */
 export type Sent = "sent" | "failed" | "unusable";
 
 /**
- * What became of a store account: created, or as Sent. A reset's own answers,
+ * What became of a store account: created, or as Sent, or `unconfirmed` — an
+ * Auth user may exist that no Store holds (A-169 (3), or a failed deletion),
+ * which WaxWorks clears by address before a reset can work. A reset's own answers,
  * `reset` and `not_signed_out` (the password changed, the sign-out did not,
  * A-168 (a)), sit on `resetStoreAccount`'s return type.
  */
-export type StoreAccount = "created" | "failed" | "unusable";
+export type StoreAccount = "created" | "failed" | "unusable" | "unconfirmed";
 
 /** Auth already holds the address (O-01 d14; the open question of one email in two Organizations). */
 const EMAIL_EXISTS = "email_exists";
+
+/** The write-back's refusal when the row already holds an Auth user (A-128). */
+const LINKED = "invalid_state/linked";
 
 async function attempt<T>(call: () => Promise<T>): Promise<{ ok: true; value: T } | Refused> {
   try {
@@ -116,30 +122,43 @@ async function inviteAndLink(d: ActionDeps, act: string, rowId: string, email: s
     d.log.failed({ act, step: "link", error_class: "rpc_failed" });
     return "failed";
   }
-  if (l.class === "invalid_state/linked") return "sent";
+  if (l.class === LINKED) return "sent";
   d.log.failed({ act, step: "link", error_class: l.class });
   return l.class === "invalid_state/auth_user_in_use" ? "unusable" : "failed";
 }
 
 /**
  * A store account: the Auth user with the password the Owner typed, then the
- * write-back (O-01 d3, d15). A-169 (2): createUser refuses an address Auth
- * holds, so the id is new and no row holds it — on a refusal of the first
- * write-back it is deleted. A-169 (3): after a write-back that failed with no
- * refusal, nothing is deleted, whatever the retry answers; an orphan is the
- * runbook's.
+ * write-back (O-01 d3, d15).
+ * - A-169 (2): createUser refuses an address Auth holds, so the id is new and
+ *   no row holds it. Only a refusal of the **first** write-back deletes it:
+ *   `failed`, and the reset creates the account. A failed deletion leaves an
+ *   orphan: `unconfirmed`.
+ * - A-169 (3), with its note (#324): after a write-back that failed with no
+ *   refusal, nothing is deleted. A retry refused `linked` means the first call
+ *   committed and its answer was lost, so the Store holds the new Auth user:
+ *   `created`, the lost answer logged. Any other retry outcome is failing
+ *   again: `unconfirmed`, an orphan the runbook clears by address before a
+ *   reset can work (it would meet `email_exists`).
  */
 async function createAndLinkStore(d: ActionDeps, act: string, storeId: string, email: string, password: string): Promise<StoreAccount> {
   const made = await d.auth.createUser(email, password);
   if (!made.ok) return authRefused(d, act, made.errorClass);
   const l = await link(d, "store", storeId, made.authUserId);
   if (l.ok) return "created";
-  d.log.failed({ act, step: "link", error_class: l.refused ? l.class : "rpc_failed" });
   if (l.refused && !l.retried) {
+    d.log.failed({ act, step: "link", error_class: l.class });
     const gone = await d.auth.deleteUser(made.authUserId);
-    if (!gone.ok) d.log.failed({ act, step: "cleanup", error_class: gone.errorClass });
+    if (gone.ok) return "failed";
+    d.log.failed({ act, step: "cleanup", error_class: gone.errorClass });
+    return "unconfirmed";
   }
-  return "failed";
+  if (l.refused && l.class === LINKED) {
+    d.log.failed({ act, step: "link", error_class: "rpc_failed" });
+    return "created";
+  }
+  d.log.failed({ act, step: "link", error_class: l.refused ? l.class : "rpc_failed" });
+  return "unconfirmed";
 }
 
 // ── M-04: people ─────────────────────────────────────────────────────────────
@@ -167,10 +186,11 @@ export async function sendReset(d: ActionDeps, input: UserResetRequestInput): Pr
 
 /**
  * A-114, M-04 d33: Re-send invite — user_invite_resend, then the invite to the
- * address it returns. Where Auth already holds the address the answer is
- * `unusable` and nothing else is sent (sr-talbot's interim, 2026-11-29): the
- * contract returns no `auth_user_id`, so nothing could check that the holder
- * is this row's.
+ * address it returns. Auth holding the address unconfirmed re-sends to that
+ * user: for the row's own (the write-back answers `linked`) the answer is
+ * `sent`; for another row's, `unusable` (A-169 (1)). Auth holding it confirmed
+ * answers `email_exists`: `unusable`, and nothing else is sent (sr-talbot's
+ * interim, 2026-11-29, recorded in plan.md — no recovery-link fallback).
  */
 export async function resendInvite(d: ActionDeps, input: UserInviteResendInput): Promise<{ ok: true; invite: Sent } | Refused> {
   const r = await attempt(() => user_invite_resend(d.wax, input));
@@ -217,12 +237,12 @@ export async function resetStoreAccount(d: ActionDeps, input: StoreAccountResetI
   if (auth_user_id === null) return { ok: true, account: await createAndLinkStore(d, "store_account_reset", store_id, email, password) };
   const set = await d.auth.setPassword(auth_user_id, password);
   if (!set.ok) {
-    d.log.failed({ act: "store_account_reset", step: "auth", error_class: set.errorClass });
+    d.log.failed({ act: "store_account_reset", step: "set_password", error_class: set.errorClass });
     return { ok: true, account: "failed" };
   }
   const out = await d.auth.signOutEverywhere(email, password);
   if (!out.ok) {
-    d.log.failed({ act: "store_account_reset", step: "auth", error_class: out.errorClass });
+    d.log.failed({ act: "store_account_reset", step: "sign_out", error_class: out.errorClass });
     return { ok: true, account: "not_signed_out" };
   }
   return { ok: true, account: "reset" };

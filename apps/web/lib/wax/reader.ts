@@ -26,7 +26,7 @@ export interface Person {
   store_ids: string[];
   /** users.passkey_enrolled_at is set (A-117): Re-send invite is refused once it is. */
   enrolled: boolean;
-  /** users.auth_user_id is set (A-114): it is written when an invite goes, so false means no invite has ever gone — there is no Auth user a reset link could reach. */
+  /** users.auth_user_id is set (A-114): an Auth user is linked, so a reset link can reach it. False means none is linked — usually no invite went, but an invite whose write-back failed twice (A-169 (3)) leaves the row unlinked though an email went. */
   linked: boolean;
 }
 

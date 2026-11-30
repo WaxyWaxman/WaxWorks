@@ -21,22 +21,12 @@ export interface FakeAuthAdmin extends AuthAdminPort {
   confirmed: Set<string>;
   /** Seed an Auth user Auth already holds for `email`. */
   hold(email: string, authUserId: string, state: "confirmed" | "unconfirmed"): void;
-  /**
-   * When set, the next user created gets this id — one another row already
-   * holds, so the write-back refuses it (`auth_user_in_use`). A contrived
-   * collision: real `createUser` always mints a new id; it stands in for any
-   * refusal of the write-back after a store account was created (A-169 (2)).
-   */
-  mintAs: string | null;
   methods(): Method[];
 }
 
 export function createFakeAuthAdmin(): FakeAuthAdmin {
   let n = 0;
-  const mint = () => {
-    if (fake.mintAs) return fake.mintAs;
-    return `00000000-0000-4000-9000-${String(++n).padStart(12, "0")}`;
-  };
+  const mint = () => `00000000-0000-4000-9000-${String(++n).padStart(12, "0")}`;
   const create = (email: string, confirmed: boolean): AdminResult<{ authUserId: string }> => {
     const id = mint();
     fake.users.set(email, id);
@@ -48,7 +38,6 @@ export function createFakeAuthAdmin(): FakeAuthAdmin {
     failing: {},
     users: new Map(),
     confirmed: new Set(),
-    mintAs: null,
     hold(email, authUserId, state) {
       fake.users.set(email, authUserId);
       if (state === "confirmed") fake.confirmed.add(email);

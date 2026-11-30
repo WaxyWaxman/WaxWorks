@@ -3,7 +3,7 @@
 // success, the write-back through auth_user_link, and never a link, a code, a
 // password or an address in what they log (A-93).
 import { describe, expect, it } from "vitest";
-import { user_deactivate, type WaxClient } from "@waxworks/contracts";
+import { REFUSALS, RpcRefusal, user_deactivate, type WaxClient } from "@waxworks/contracts";
 import { createFakeClient, type FakeClient } from "@waxworks/contracts/fake";
 import { makeWorld, personal, personSession, recording, type World } from "@/test-support/world";
 import { createFakeAuthAdmin, spyLog, type FakeAuthAdmin } from "@/test-support/fake-auth-admin";
@@ -243,7 +243,7 @@ describe("O-01 d3 and O-01 d6 — a reset signs out every terminal of that Store
     auth.failing.setPassword = "weak_password";
     const r = await resetStoreAccount(d, { ...personal(w.owner), p_manager_pin: null, p_store_id: w.storeA, password: "x" });
     expect(r).toEqual({ ok: true, account: "failed" });
-    expect(log.events).toEqual([{ act: "store_account_reset", step: "auth", error_class: "weak_password" }]);
+    expect(log.events).toEqual([{ act: "store_account_reset", step: "set_password", error_class: "weak_password" }]);
     expect(auth.methods()).not.toContain("signOutEverywhere");
   });
 });
@@ -257,7 +257,7 @@ describe("O-01 d3 with A-168 (a) — the kill switch: the password changed but t
     auth.failing.signOutEverywhere = "over_request_rate_limit";
     const r = await resetStoreAccount(d, { ...personal(w.owner), p_manager_pin: null, p_store_id: w.storeA, password: "second-pass" });
     expect(r).toEqual({ ok: true, account: "not_signed_out" });
-    expect(log.events).toEqual([{ act: "store_account_reset", step: "auth", error_class: "over_request_rate_limit" }]);
+    expect(log.events).toEqual([{ act: "store_account_reset", step: "sign_out", error_class: "over_request_rate_limit" }]);
     expect(leaks(log.events, "second-pass", "a@wx.test")).toEqual([]);
   });
 });
@@ -326,33 +326,55 @@ describe("A-169 (revised 2026-11-29) — a Server Action deletes only an Auth us
     expect(auth.users.get("pat@wx.test")).toBe(SYS2);
   });
 
-  it("A-169 (2) — Create Store: the store account created, the write-back refused; deleted, the Store has no store account (failed)", async () => {
-    const { w, auth } = await heldWorld();
-    auth.mintAs = HELD;
-    const { d, log } = deps(w.ownerClient, w.fake, auth);
-    const r = await createStore(d, { ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
+  /**
+   * The service role, with auth_user_link's first answer replaced: a keyed
+   * refusal (finding 56 — the id is freshly minted and no row holds it), or a
+   * failure with no key followed by a keyed refusal on the retry.
+   */
+  function refusing(service: WaxClient, answers: ("no_key" | { key: string; detail: string })[]) {
+    let n = 0;
+    const client: WaxClient = {
+      rpc: async (fn, args) => {
+        if (fn !== "auth_user_link") return service.rpc(fn, args);
+        const a = answers[n++];
+        if (a === undefined) return service.rpc(fn, args);
+        if (a === "no_key") throw new TypeError("fetch failed");
+        throw new RpcRefusal(fn, REFUSALS.invalid_state, a.key, a.detail);
+      },
+    };
+    return client;
+  }
+  const IN_USE = { key: "invalid_state", detail: "auth_user_in_use" };
+  const createC = (w: World) => ({ ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
+
+  it("A-169 (2) — Create Store: the store account created, the first write-back refused; that new Auth user is deleted, the Store has no store account (failed)", async () => {
+    const w = await makeWorld();
+    const { d, auth, log } = deps(w.ownerClient, w.fake);
+    const r = await createStore({ ...d, service: refusing(d.service, [IN_USE]) }, createC(w));
     expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "failed" });
+    const minted = (auth.calls.find((c) => c.method === "deleteUser")!.args[0]) as string;
+    expect(minted).toMatch(/^00000000-0000-4000-9000-/); // the id createUser just minted
+    expect(w.fake.inspect().users.some((u) => u.auth_user_id === minted)).toBe(false);
     expect(auth.methods()).toEqual(["createUser", "deleteUser"]);
     expect(w.fake.inspect().stores.find((s) => s.trading_name === "Warm Wax")!.auth_user_id).toBeNull();
     expect(log.events).toEqual([{ act: "store_create", step: "link", error_class: "invalid_state/auth_user_in_use" }]);
   });
 
   it("A-169 (2) — the reset on a Store with no store account: the same, failed", async () => {
-    const { w, auth } = await heldWorld();
-    auth.mintAs = HELD;
-    const { d } = deps(w.ownerClient, w.fake, auth);
-    const r = await resetStoreAccount(d, { ...personal(w.owner), p_manager_pin: null, p_store_id: w.storeA, password: "n3w-pass" });
+    const w = await makeWorld();
+    const { d, auth } = deps(w.ownerClient, w.fake);
+    const r = await resetStoreAccount({ ...d, service: refusing(d.service, [IN_USE]) }, { ...personal(w.owner), p_manager_pin: null, p_store_id: w.storeA, password: "n3w-pass" });
     expect(r).toEqual({ ok: true, account: "failed" });
     expect(auth.methods()).toEqual(["createUser", "deleteUser"]);
   });
 
-  it("A-169 (2) — the deletion failing too is logged as its own step, by class", async () => {
-    const { w, auth } = await heldWorld();
-    auth.mintAs = HELD;
+  it("A-169 (2) with finding 58 — the deletion failing too is logged as its own step, and the account is an orphan: unconfirmed", async () => {
+    const w = await makeWorld();
+    const auth = createFakeAuthAdmin();
     auth.failing.deleteUser = "user_not_found";
     const { d, log } = deps(w.ownerClient, w.fake, auth);
-    const r = await createStore(d, { ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
-    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "failed" });
+    const r = await createStore({ ...d, service: refusing(d.service, [IN_USE]) }, createC(w));
+    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "unconfirmed" });
     expect(log.events).toEqual([
       { act: "store_create", step: "link", error_class: "invalid_state/auth_user_in_use" },
       { act: "store_create", step: "cleanup", error_class: "user_not_found" },
@@ -382,14 +404,23 @@ describe("A-169 (revised 2026-11-29) — a Server Action deletes only an Auth us
     expect(log.events).toEqual([{ act: "user_add", step: "link", error_class: "rpc_failed" }]);
   });
 
-  it("A-169 (3) — a store account whose write-back failed twice with no refusal is not deleted: failed, for the runbook", async () => {
+  it("A-169 (3) with finding 58 — a store account whose write-back failed twice with no refusal is not deleted: unconfirmed, for the runbook", async () => {
     const w = await makeWorld();
     const { d, auth, log } = deps(w.ownerClient, w.fake);
     const f = flaky(d.service, 2, "before");
-    const r = await createStore({ ...d, service: f.client }, { ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
-    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "failed" });
+    const r = await createStore({ ...d, service: f.client }, createC(w));
+    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "unconfirmed" });
     expect(auth.methods()).toEqual(["createUser"]);
     expect(log.events).toEqual([{ act: "store_create", step: "link", error_class: "rpc_failed" }]);
+  });
+
+  it("A-169 (3) as noted (#324) — a store account's retry refused with another key is failing again: nothing deleted, unconfirmed", async () => {
+    const w = await makeWorld();
+    const { d, auth, log } = deps(w.ownerClient, w.fake);
+    const r = await createStore({ ...d, service: refusing(d.service, ["no_key", IN_USE]) }, createC(w));
+    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "unconfirmed" });
+    expect(auth.methods()).toEqual(["createUser"]);
+    expect(log.events).toEqual([{ act: "store_create", step: "link", error_class: "invalid_state/auth_user_in_use" }]);
   });
 
   it("A-169 (3) — the write-back committed but its answer was lost: the retry answers linked; the invite is sent and nothing deleted", async () => {
@@ -402,15 +433,15 @@ describe("A-169 (revised 2026-11-29) — a Server Action deletes only an Auth us
     expect(w.fake.inspect().users.find((u) => u.display_name === "Nia New")!.auth_user_id).toBe(auth.users.get("nia@wx.test"));
   });
 
-  it("A-169 (3) — a store account's write-back committed but its answer was lost: the retry's refusal deletes nothing", async () => {
+  it("A-169 (3) as noted (#324), finding 57 — a store account's write-back committed but its answer was lost: the retry's linked means created; nothing deleted, the failure logged", async () => {
     const w = await makeWorld();
     const { d, auth, log } = deps(w.ownerClient, w.fake);
     const f = flaky(d.service, 1, "after");
-    const r = await createStore({ ...d, service: f.client }, { ...personal(w.owner), p_manager_pin: null, p_trading_name: "Warm Wax", p_store_account_email: "c@wx.test", password: "s3cret-pass" });
-    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "failed" });
+    const r = await createStore({ ...d, service: f.client }, createC(w));
+    expect(r).toEqual({ ok: true, store: expect.objectContaining({ trading_name: "Warm Wax" }), account: "created" });
     expect(auth.methods()).toEqual(["createUser"]);
     expect(w.fake.inspect().stores.find((s) => s.trading_name === "Warm Wax")!.auth_user_id).toBe(auth.users.get("c@wx.test"));
-    expect(log.events).toEqual([{ act: "store_create", step: "link", error_class: "invalid_state/linked" }]);
+    expect(log.events).toEqual([{ act: "store_create", step: "link", error_class: "rpc_failed" }]);
   });
 });
 
