@@ -53,6 +53,26 @@ select is((select row(a.auth_user_id, a.name, a.active)::text from public.system
   row(pg_temp.sysadmin(), 'Seed System Administrator', true)::text,
   'A-110 - the fabricated row: a fixed auth_user_id, named Seed System Administrator, active');
 
+-- ── M1-e2e-sign-in row 1: A-170 (3), A-110 as amended — the fabricated row's window ──
+-- The seed ran before this transaction, so its now() is earlier than this one's:
+-- a 24-hour window from then is after now() and no later than now() + 24 hours.
+-- ok(coalesce(…, false)): a null window fails rather than passing.
+select ok(coalesce((select a.enrolment_open_until > now() from public.system_administrators a
+                     where a.auth_user_id = pg_temp.sysadmin()), false),
+  'A-170 (3) - the fabricated row''s enrolment window is open: enrolment_open_until is after now()');
+select ok(coalesce((select a.enrolment_open_until <= now() + interval '24 hours' from public.system_administrators a
+                     where a.auth_user_id = pg_temp.sysadmin()), false),
+  'A-170 (3) - the fabricated row''s enrolment window is no longer than 24 hours: enrolment_open_until <= now() + 24 hours');
+-- What the window is for (A-131; hook :44-50): fed the fabricated row's event with no
+-- passkey in amr, the hook issues an enrolment session, which the setup's accept page uses.
+select is(authz.access_token_hook(jsonb_build_object(
+            'user_id', pg_temp.sysadmin(),
+            'claims', jsonb_build_object('sub', pg_temp.sysadmin(), 'role', 'authenticated',
+                                         'amr', jsonb_build_array(jsonb_build_object('method', 'otp')))))
+          -> 'claims' ->> 'principal',
+  'enrolment',
+  'A-170 (3), A-131 - inside the window, the hook issues the fabricated System Administrator an enrolment session');
+
 -- ── Row 2: A-145 — the Organization and its first Owner, by organization_create ──
 select is((select count(*)::int from public.organizations o
             where o.log -> 0 ->> 'action' = 'organization_created'

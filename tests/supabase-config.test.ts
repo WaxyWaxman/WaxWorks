@@ -74,3 +74,81 @@ describe("A-91 (amended 2026-09-21) — public sign-up is off in every environme
     expect(setting("auth", "enable_anonymous_sign_ins")).toMatch(/=\s*false/);
   });
 });
+
+// ── docs/build/orders/M1-e2e-sign-in.md rows 3–6 (A-170, A-116, E-01 d33) ──
+
+/** A TOML string or string-array value, as the strings it holds. */
+const strings = (line: string | undefined): string[] => [...(line ?? "").replace(/^[^=]*=/, "").matchAll(/"([^"]*)"/g)].map((m) => m[1]!);
+
+/** GoTrue's redirect allow-list glob, as far as these tests need it: `**` any run of characters, `*` any run without a `/` or `.`. */
+const globAdmits = (glob: string, url: string): boolean =>
+  new RegExp(
+    `^${glob
+      .split("**")
+      .map((part) => part.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\/]/g, "\\$&")).join("[^/.]*"))
+      .join(".*")}$`,
+  ).test(url);
+
+/** An Auth email template, read from the content_path config.toml gives it (relative to the repository root). */
+const template = (kind: "invite" | "recovery") => {
+  const path = /"([^"]+)"/.exec(setting(`auth.email.template.${kind}`, "content_path") ?? "")?.[1] ?? "";
+  expect(path, `[auth.email.template.${kind}].content_path`).not.toBe("");
+  return readFileSync(join(root, path), "utf8");
+};
+
+describe("A-170, A-116 — the Auth email templates link to the product's own /auth/confirm?token_hash=…&type=… (row 3)", () => {
+  it.each(["invite", "recovery"] as const)("%s.html holds exactly the accept-page link for its type, and no ConfirmationURL", (kind) => {
+    const html = template(kind);
+    const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+    expect(hrefs).toEqual([`{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=${kind}`]);
+    expect(html).not.toMatch(/ConfirmationURL/);
+  });
+
+  it("each type the templates send is one the accept page verifies (LINK_TYPES, apps/web/lib/auth/port.ts)", () => {
+    const port = readFileSync(join(root, "apps/web/lib/auth/port.ts"), "utf8");
+    const types = /LINK_TYPES\s*=\s*\[([^\]]*)\]/.exec(port)?.[1] ?? "";
+    for (const kind of ["invite", "recovery"]) expect(types).toContain(`"${kind}"`);
+  });
+});
+
+describe("A-170 — the local site_url and redirect allow-list are aligned with the WebAuthn origin http://localhost:3000 (row 4)", () => {
+  const origin = strings(setting("auth.webauthn", "rp_origins"))[0];
+
+  it("rp_origins[0] is http://localhost:3000", () => {
+    expect(origin).toBe("http://localhost:3000");
+  });
+
+  it("site_url's origin equals rp_origins[0]", () => {
+    const site = strings(setting("auth", "site_url"))[0] ?? "";
+    expect(new URL(site).origin).toBe(origin);
+  });
+
+  it("additional_redirect_urls admits the accept page on that origin", () => {
+    const allowed = strings(setting("auth", "additional_redirect_urls"));
+    expect(allowed.some((g) => globAdmits(g, `${origin}/auth/confirm`)), allowed.join(", ")).toBe(true);
+  });
+
+  it("the glob reading is the one it claims (a guard on the test, not the config)", () => {
+    expect(globAdmits("http://localhost:3000/**", "http://localhost:3000/auth/confirm")).toBe(true);
+    expect(globAdmits("https://127.0.0.1:3000", "http://localhost:3000/auth/confirm")).toBe(false);
+    expect(globAdmits("http://localhost:3000/*", "http://localhost:3000/auth/confirm")).toBe(false);
+  });
+});
+
+describe("A-170 — the e2e stack runs the local mail container, and the local email rate limit leaves room for a suite (row 5)", () => {
+  it("[local_smtp] stays enabled", () => {
+    expect(setting("local_smtp", "enabled")).toMatch(/=\s*true\b/);
+  });
+
+  it("[auth.rate_limit] email_sent is 100 per hour, the figure sr-talbot approved 2026-11-29", () => {
+    expect(setting("auth.rate_limit", "email_sent")).toMatch(/=\s*100\s*$/);
+  });
+});
+
+describe("E-01 d33 — a Manager or Owner signs in with a passkey and no password; the invitation creates the passkey (row 6)", () => {
+  it.each(["invite", "recovery"] as const)("%s.html never says password, and names a passkey", (kind) => {
+    const html = template(kind);
+    expect(html).not.toMatch(/password/i);
+    expect(html).toMatch(/passkey/i);
+  });
+});

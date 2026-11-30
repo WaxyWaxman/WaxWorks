@@ -1,4 +1,4 @@
--- Wax Works — the seed (architecture §7; A-101 as A-110, A-115, A-145 and A-165 amend it).
+-- Wax Works — the seed (architecture §7; A-101 as A-110, A-115, A-145, A-165 and A-170 amend it).
 --
 -- RULES (A-101, ratified 2026-09-20)
 --
@@ -79,8 +79,12 @@ begin
   -- actor the seed's organization_create runs as. Stands in for the row a project
   -- owner writes by hand in production (runbook); production never holds this one.
   -- Its auth_user_id is a fixed uuid naming no Auth user (A-101's Auth half).
-  insert into public.system_administrators (auth_user_id, name, active)
-  values (c_sysadmin, 'Seed System Administrator', true);
+  -- A-170 (3), amending A-110 and A-134 for this row only: it carries a 24-hour
+  -- enrolment window, so an end-to-end setup can create the Auth user with this
+  -- id and enrol a passkey for it through the accept page (A-131: the hook issues
+  -- an enrolment session only inside the window). Not cleared by hand locally.
+  insert into public.system_administrators (auth_user_id, name, active, enrolment_open_until)
+  values (c_sysadmin, 'Seed System Administrator', true, now() + interval '24 hours');
 
   -- ── Block 1 — A-145, S-01 d5: the Organization and its first Owner ────────
   -- The sysadmin principal as A-87's hook issues it (A-110): role and principal

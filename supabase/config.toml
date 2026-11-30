@@ -161,11 +161,15 @@ max_indexes = 5
 enabled = true
 # The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
 # in emails.
-site_url = "http://127.0.0.1:3000"
+# A-170: the WebAuthn origin ([auth.webauthn] rp_origins), so an emailed link lands
+# where a passkey for RP `localhost` can be used — not 127.0.0.1. Production's Site
+# URL is the dashboard's (A-116, runbook).
+site_url = "http://localhost:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
-# A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-additional_redirect_urls = ["https://127.0.0.1:3000"]
+# A list of URLs (globs) that auth providers are permitted to redirect to post authentication.
+# A-170: every path on the WebAuthn origin, the accept page /auth/confirm included.
+additional_redirect_urls = ["http://localhost:3000/**"]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
@@ -212,7 +216,13 @@ rp_origins = ["http://localhost:3000"]
 
 [auth.rate_limit]
 # Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-email_sent = 2
+# A-170: 100 per hour (approved 2026-11-29 by sr-talbot, M1-e2e-sign-in row 5) —
+# room for a suite's invites, still a ceiling on a runaway loop. Local and CI
+# only; production's limit is the dashboard's. Observed 2026-11-29 on CLI 2.117.0:
+# with the local mail container and no [auth.email.smtp], the CLI hands Auth
+# GOTRUE_RATE_LIMIT_EMAIL_SENT=360000 whatever this says, so locally the figure
+# binds only once custom SMTP is configured.
+email_sent = 100
 # Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
 sms_sent = 30
 # Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -266,6 +276,9 @@ otp_expiry = 3600
 
 # Auth email templates (A-116). Production's copies live in the dashboard and must
 # match these files; change both in the same pull request (docs/build/runbook.md).
+# A-170: each links to the product's accept page on site_url,
+# {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=<invite|recovery>;
+# E-01 d33: they ask for a passkey, never a password.
 [auth.email.template.invite]
 subject = "WaxWorks - Let's get you set-up"
 content_path = "./supabase/templates/invite.html"
