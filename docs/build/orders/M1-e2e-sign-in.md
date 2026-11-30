@@ -2,8 +2,8 @@
 
 **Flow:** none — [architecture](../../architecture.md) A-170 serves every end-to-end row and belongs to no flow. Its rows cite A-170, the decisions it amends, and the flow decision behind the email text.
 **Milestone / track:** M1 / D. *The lane hook reads a track only from an `<ID>-<D|U>-M<n>.md` name, so for this file it enforces none, as for M1-seed; the work is `supabase/` and `tests/auth/` alone, and the developer keeps to it.*
-**Status:** Drafted — 2026-11-29 by the coordinator, from `main` at the merge of #328 (A-170).
-**Approved by:** _pending_
+**Status:** Approved — 2026-11-29 by sr-talbot. *Was:* Drafted — 2026-11-29 by the coordinator, from `main` at the merge of #328 (A-170).
+**Approved by:** sr-talbot, 2026-11-29 — in session, as drafted; recorded by the coordinator. **At approval:** row 5's figure is **100 per hour**; row 6 is **kept**; the `e2e/fixtures/` setup and the end-to-end CI job are **QA's, in one pull request**, with sr-talbot's approval of the `.github/` change recorded in it.
 **Pull request:** _once opened_
 **Register rows:** none directly. This order and the QA setup after it (Needs a human) clear `/qa ready M1`'s check 5 for the M1 rows whose Needs name a store session, a Manager, an Owner or a System Administrator. The mail rows **M-04-T13** and **S-01-T2** also need rows 3–5.
 
@@ -75,9 +75,9 @@ _Pending — coordinator, date_
 
 _Raised by the coordinator at drafting, 2026-11-29._
 
-- **Row 5's figure.** A-170 raises `email_sent` without naming a number, and sr-talbot's answer said only that it is raised. **Recommended: 100 per hour** — above any suite M1–M4 can send, and still a ceiling that would catch a runaway loop locally. _Status: recommended, not yet ratified._
-- **Row 6, strike or keep.** **Recommended: keep.** The text is the same two files, d33 decided it, and the first real invite is otherwise a password promise.
-- **Who builds the rest of A-170**, once this order lands:
+- ~~**Row 5's figure.**~~ — **settled 2026-11-29 by sr-talbot: 100 per hour.** *Was:* A-170 raises `email_sent` without naming a number, and sr-talbot's answer said only that it is raised. **Recommended: 100 per hour** — above any suite M1–M4 can send, and still a ceiling that would catch a runaway loop locally. _Status: recommended, not yet ratified._
+- ~~**Row 6, strike or keep.**~~ — **settled 2026-11-29 by sr-talbot: kept.** *Was:* **Recommended: keep.** The text is the same two files, d33 decided it, and the first real invite is otherwise a password promise.
+- **Who builds the rest of A-170** — **settled 2026-11-29 by sr-talbot: QA, (a) and (b) in one pull request, the `.github/` approval recorded in it.** *Was:* once this order lands:
   - **(a) The global setup in `e2e/fixtures/`.** Storage state and the `e2e/.auth/` git-ignore go with it. QA writes `e2e/` (workflow §1), so this is `/qa automate`'s first change, reviewed like an order.
   - **(b) The end-to-end CI job**, starting Supabase **with** its mail container (A-97 as amended), and the A-10 mis-citation at `build-check.yml:80`. `.github/` is outside every role's lane in workflow §1 except by hand; past CI edits landed in sr-talbot's own pull requests (#176, #177, #221).
 
