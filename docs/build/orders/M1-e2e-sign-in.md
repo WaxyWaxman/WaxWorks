@@ -2,9 +2,9 @@
 
 **Flow:** none — [architecture](../../architecture.md) A-170 serves every end-to-end row and belongs to no flow. Its rows cite A-170, the decisions it amends, and the flow decision behind the email text.
 **Milestone / track:** M1 / D. *The lane hook reads a track only from an `<ID>-<D|U>-M<n>.md` name, so for this file it enforces none, as for M1-seed; the work is `supabase/`, `tests/auth/`, and the `tests/` files its rows' evidence names (`tests/seed.test.ts`, `tests/supabase-config.test.ts`, `tests/tsconfig.json` for finding 7) — corrected by the coordinator at the re-check (finding 16).*
-**Status:** In review — 2026-11-30, the developer: rework done; row 1 `N/A` (struck), rows 2–7 `Done`, findings 3, 7, 8, 9, 10 marked below. *Was:* Approved — rework, 2026-11-30: row 7 added at review and approved by sr-talbot with A-171 (row 1 struck); findings 3, 7, 8, 9, 10 to the developer. The build [#330] merged before the review was recorded, so the rework is a new pull request cut from `main`. *Was:* In review — 2026-11-29, the developer: Evidence filled, every row `Done`; Approved — 2026-11-29 by sr-talbot. *Before that:* Drafted — 2026-11-29 by the coordinator, from `main` at the merge of #328 (A-170).
+**Status:** Accepted — 2026-11-30, by sr-talbot (in session: *"Merged, accept it"*); verdict written by the coordinator. *Was:* In review — 2026-11-30, the developer: rework done; row 1 `N/A` (struck), rows 2–7 `Done`, findings 3, 7, 8, 9, 10 marked below. *Was:* Approved — rework, 2026-11-30: row 7 added at review and approved by sr-talbot with A-171 (row 1 struck); findings 3, 7, 8, 9, 10 to the developer. The build [#330] merged before the review was recorded, so the rework is a new pull request cut from `main`. *Was:* In review — 2026-11-29, the developer: Evidence filled, every row `Done`; Approved — 2026-11-29 by sr-talbot. *Before that:* Drafted — 2026-11-29 by the coordinator, from `main` at the merge of #328 (A-170).
 **Approved by:** sr-talbot, 2026-11-29 — in session, as drafted; recorded by the coordinator. **At approval:** row 5's figure is **100 per hour**; row 6 is **kept**; the `e2e/fixtures/` setup and the end-to-end CI job are **QA's, in one pull request**, with sr-talbot's approval of the `.github/` change recorded in it.
-**Pull request:** _once opened_
+**Pull request:** the order [#329](https://github.com/WaxyWaxman/WaxWorks/pull/329); the build [#330](https://github.com/WaxyWaxman/WaxWorks/pull/330); A-171 [#331](https://github.com/WaxyWaxman/WaxWorks/pull/331); the review [#332](https://github.com/WaxyWaxman/WaxWorks/pull/332); the rework [#333](https://github.com/WaxyWaxman/WaxWorks/pull/333)
 **Register rows:** none directly. This order and the QA setup after it (Needs a human) clear `/qa ready M1`'s check 5 for the M1 rows whose Needs name a store session, a Manager, an Owner or a System Administrator. The mail rows **M-04-T13** and **S-01-T2** also need rows 3–5.
 
 ## Scope
@@ -109,7 +109,38 @@ _Rework re-checked 2026-11-30 against `52ba630` (#333) by `qa-reviewer` (its own
 
 ## Verdict
 
-_Pending — coordinator, date_
+**Accepted 2026-11-30** by sr-talbot (in session: *"Merged, accept it"*). Written by the coordinator.
+
+**Checklist.** Every row is accounted for: `7/7 checklist rows accounted for; 0 error(s)`. Row 1 is `N/A`: sr-talbot struck it, and A-171 superseded it. Rows 2–7 are `Done`. Nothing is `Deferred`, so there is no deferral to record.
+
+**Findings.** None was blocking.
+- **Fixed and confirmed by the re-check:** 1, 2, 3, 7, 8, 9 and 10.
+- **Fixed by the coordinator:** 4, 5 and 16.
+- **Settled by sr-talbot:** A-171 (finding 1) and the recovery wording (finding 3).
+- **Observations or open questions:** the rest.
+
+**Suites.** All green in `qa-reviewer`'s own run against `52ba630`, the head merged as [#333](https://github.com/WaxyWaxman/WaxWorks/pull/333):
+- `pnpm test:repo`: `648 passed (648)`.
+- Typecheck and lint: exit 0.
+- pgTAP: `Files=30, Tests=1470 Result: PASS`.
+- `pnpm test:auth`: `68 passed (68)`. `a170-mail` ran 3/3 on a stack with the mail container.
+- `check_docs`: `0 error(s), 0 warning(s)`.
+
+### Needs a human (at acceptance)
+
+- **The rest of A-170, which is QA's.** This is (a) the `e2e/fixtures/` global setup, including A-171's one window write, `e2e/.auth/` and the git-ignore; and (b) the end-to-end CI job, which starts Supabase **with** its mail container. sr-talbot settled at approval that both go in one pull request, with his approval of the `.github/` change recorded there. Until (b) lands, rows 3–5's mail tests skip in CI (finding 6). Owner: `/qa automate`.
+- **The dashboard templates.** Paste `invite.html` and `recovery.html` into production's dashboard, and check that its Site URL has no trailing slash. These are [runbook](../runbook.md) §2's two template rows. Owner: sr-talbot, by hand (A-116).
+- **`apps/web/lib/auth/accept-url.ts:1–4`'s comment** overstates what the allow-list decides (finding 10). Owner: the next **U** order touching `lib/auth/`.
+- **Open questions:**
+  - **Finding 13:** does `db reset --linked` keep `vault.secrets`?
+  - **Finding 14:** what is production's Auth email limit?
+
+  Owners: `/architecture` and the runbook.
+- **Observations 15, 17, 18 and 19** are left as recorded:
+  - stale line citations in the Evidence;
+  - the seed's header does not list A-171;
+  - the `server-only` alias reaches into another member's `node_modules`;
+  - `@/` in `tests/` works for type imports only.
 
 ### Needs a human
 
