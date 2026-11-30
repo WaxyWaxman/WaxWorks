@@ -31,16 +31,16 @@ describe("A-85 — the end-to-end suite is a top-level e2e/ directory, outside b
     expect(specs).toEqual([]);
   });
 
-  it("the root test script excludes e2e — Playwright is not one of A-97's six CI jobs", () => {
+  it("the root test script excludes e2e; the suite runs as CI's seventh job (A-97, A-170)", () => {
     const pkg = JSON.parse(read("package.json"));
     expect(pkg.scripts.test).toMatch(/--filter\s+!@waxworks\/e2e/);
-    // Statements only — a comment says the e2e suite is absent, which is the point.
+    // Statements only. A-97 kept Playwright out of the six jobs until the suite
+    // had something to hold; A-170's sign-in setup is that point, in its own job 7.
     const ci = read(".github/workflows/build-check.yml")
       .split("\n")
       .filter((x) => !x.trim().startsWith("#"))
       .join("\n");
-    // A-126 runs tests/auth's passkey tests with Playwright's Chromium inside job 6;
-    // what stays out of CI is the end-to-end suite itself (A-97, A-85).
-    expect(ci).not.toMatch(/@waxworks\/e2e|playwright\s+test|(^|[\s/])e2e\//im);
+    expect(ci).toMatch(/name:\s*["']?7 e2e/);
+    expect(ci).toMatch(/@waxworks\/e2e/);
   });
 });

@@ -20,6 +20,9 @@ supabase/.temp
 test-results
 playwright-report
 coverage/
+# A-170: the e2e setup's saved sessions, passkey credentials and the store
+# password for the local stack -- never committed.
+e2e/.auth/
 
 # Local Claude Code state. The SHARED agent configuration is tracked on purpose --
 # skills, subagents, settings.json and launch.json travel with the repo so every
