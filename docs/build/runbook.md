@@ -56,3 +56,12 @@ In order where order matters. Tick by moving the row to §1.
 |---|---|---|
 | Upgrade to a paid Supabase plan; verify a backup restores | A-109 (amended 2026-10-13) | Until then real data has **no backup** |
 | Re-verify every row of §1 and §2 against the dashboards | §11, conventions §2.1 | Settings drift silently |
+
+## 4. When it happens
+
+Acts done by hand in answer to an event, not once. Each time one is done, add a
+row to §1 with the date and the evidence.
+
+| Event | Decision | What to do |
+|---|---|---|
+| **An orphan Auth user** — a Server Action's write-back failed twice with no refusal, and the log shows the act and step `link` — class `rpc_failed`, or a refusal key's class when the retry was refused by another key; or a deletion under (2) itself failed, step `cleanup` (A-93: the log names no Store, person or address) | A-169 (3) | The log names nobody, so the orphan is found by address: the Owner or System Administrator reports the screen's *could not confirm*, with the Store or person and the email. In Authentication → Users, search that email. **Delete it only if no `users.auth_user_id` and no `stores.auth_user_id` holds its id** (check in the SQL editor first — A-169 forbids deleting a held identity); if one does, the write-back committed and nothing is to be cleared. After deleting, the Owner resets the store account from the Stores list, which creates it afresh. **A person's orphan is not deleted**: it is the invite's own unconfirmed Auth user, and Re-send invite reaches it and links it (A-169 (1)). Never record the address here |
