@@ -2,7 +2,7 @@
 
 **Flow:** none. The seed serves every M1 flow and belongs to none ([architecture](../../architecture.md) A-101, A-145), as for [M1-seed](M1-seed.md) (`Accepted` 2026-11-29).
 **Milestone / track:** M1 / D. *As for M1-seed: the lane hook reads a track only from an `<ID>-<D|U>-M<n>.md` name, so it enforces none for this file. The work is D's tree alone (`supabase/`), and the developer keeps to it.*
-**Status:** In review, 2026-12-01 (rework, findings 1-2). *Was:* In review, 2026-11-30; Approved, 2026-11-30; Drafted, 2026-11-30, by the coordinator.
+**Status:** Accepted, 2026-12-01, by the coordinator on sr-talbot's instruction in session ("Yes, accept seed-2"). *Was:* In review, 2026-12-01 (rework, findings 1-2); In review, 2026-11-30; Approved, 2026-11-30; Drafted, 2026-11-30, by the coordinator.
 **Approved by:** sr-talbot, 2026-11-30, as drafted, in session ("Approve both"); recorded by the coordinator. At approval, the recommended value `00000000-0000-4000-8000-5eed00000001` is the one row 1 means. The merge-together and local-reset items stay with their owners.
 **Pull request:** [#342](https://github.com/WaxyWaxman/WaxWorks/pull/342)
 **Register rows:** S-01-T2's product column, held by `test.fixme` since [#339](https://github.com/WaxyWaxman/WaxWorks/pull/339). This order alone does not unblock it. The e2e constant is QA's (see Scope), and [M1-contracts-4](M1-contracts-4.md) loosens the check from the other side.
@@ -65,10 +65,23 @@ _Written by the developer. One row per Checklist row, in the same order._
 
 ## Verdict
 
-_Not yet._
+**Accepted, 2026-12-01.** Merged as [#342](https://github.com/WaxyWaxman/WaxWorks/pull/342) (`9de36fa`, squash, by sr-talbot, 2026-12-01), with QA's `stack.ts` commit bundled as decided.
+
+| Gate | Read |
+|---|---|
+| Every Checklist row accounted for | `check_coverage.py --order`: *5/5 checklist rows accounted for; 0 error(s)* |
+| Blocking findings | none raised (findings 1-10) |
+| Should findings | 1 and 2 fixed (developer `5490ede`; bundling decided by sr-talbot). Re-check confirmed both (finding 8) |
+| Suites green in a reviewer's own run | qa-reviewer re-check at `5490ede`, private stack (finding 8): `supabase test db` *Files=30, Tests=1472* / *Result: PASS*; `test:repo` 688/688; `test:auth` 68/68. CI on #342: typecheck, lint, vitest, pgTAP, e2e (job 7), check all `SUCCESS` |
+| `check_docs.py` | *0 error(s), 0 warning(s)* |
+| Deferred rows | none, so no register row or open question to raise |
+
+Job 7 passing does not exercise S-01-T2, which is still `test.fixme`. The System Administrator half of the e2e is first proved when QA lifts it (finding 5).
 
 ### Needs a human
 
 - **The new value.** Recommended: `00000000-0000-4000-8000-5eed00000001`. It keeps the `5eed` marker that makes it findable, and puts `4` and `8` in the version and variant nibbles. Any RFC 9562 version-4-form constant works. *Approved 2026-11-30 by sr-talbot, as recommended.*
 - **Merging with the QA pull request.** Merge this order's pull request together with the QA one that changes `e2e/fixtures/stack.ts:22`, or accept job 7 being red between the two merges. Owner: the merger. *Decided 2026-12-01 by sr-talbot, in session ("Yes, all three"): QA's `stack.ts` change stays bundled in #342 as its own QA commit (`93fe77f`), so the two land together and job 7 has no red window. Recorded by the coordinator (finding 2).*
+- **S-01-T2's `fixme`.** Both fixes (this order and M1-contracts-4) are on `main`. The QA change that lifts it, rewords its comment (finding 4) and updates `docs/qa/e2e-register.md:705` is next. Owner: `/qa`.
+- **A test tying `stack.ts` to `seed.sql`** (finding 3) and the *"strictest uuid check"* wording (finding 10). Optional. Owner: `/qa`, either owner.
 - **Local stacks.** A database seeded under the old id keeps it until `supabase db reset`, because the seed refuses an existing Organization (A-165). The shared stack `qa-agent-playwright-13fffc` belongs to its owner to reset. No agent resets it.
