@@ -21,19 +21,6 @@ import { guard } from "../fixtures/stack";
 
 test.use(signedInAs("sysadmin"));
 
-// Blocked 2026-11-30 on a product defect, not this spec: the seeded System
-// Administrator's fabricated id (`00000000-0000-0000-5eed-000000000001`,
-// supabase/seed.sql:55, A-110) is not an RFC 4122 UUID, and the contract's
-// `sysadminHeader.p_actor_user_id: z.string().uuid()`
-// (packages/contracts/src/wrapper.ts) refuses it before the call, so every S
-// act of the seeded System Administrator answers `invalid_input` ("Check the
-// fields"). The mail, invite and passkey steps below have not yet run against
-// a live stack. Lift the fixme when the id or the contract is fixed.
-// 2026-11-30: both are being fixed — M1-seed-2 (the seed's id is now
-// RFC-form) and M1-contracts-4 (#341, z.guid()). The fixme comes out in a
-// QA change once this spec has passed against a live stack.
-test.fixme(true, "the seeded System Administrator id fails the contract's uuid() check — see the comment above");
-
 test("Onboarding creates an Organization and invites its first Owner", async ({ page, browser }) => {
   // `next dev` compiles each route on its first request; an invite and a passkey ceremony follow.
   test.setTimeout(180_000);
@@ -85,7 +72,7 @@ test("Onboarding creates an Organization and invites its first Owner", async ({ 
     await ownerPage.getByRole("button", { name: "Create Store" }).click();
     const created = ownerPage.getByRole("region", { name: `${tradingName} created` });
     await expect(created, "S-01 decision 2 — the Owner creates the Organization's first Store themselves").toBeVisible({ timeout: 60_000 });
-    await expect(created.getByText("Store ID"), "O-01 decision 2 — the Store ID is minted by the system").toBeVisible();
+    await expect(created.getByText("Store ID", { exact: true }), "O-01 decision 2 — the Store ID is minted by the system").toBeVisible();
   } finally {
     await accepted.context.close();
   }
