@@ -2,8 +2,8 @@
 
 **Flow:** none. The seed serves every M1 flow and belongs to none ([architecture](../../architecture.md) A-101, A-145), as for [M1-seed](M1-seed.md) (`Accepted` 2026-11-29).
 **Milestone / track:** M1 / D. *As for M1-seed: the lane hook reads a track only from an `<ID>-<D|U>-M<n>.md` name, so it enforces none for this file. The work is D's tree alone (`supabase/`), and the developer keeps to it.*
-**Status:** Drafted, 2026-11-30, by the coordinator.
-**Approved by:** _human, date_
+**Status:** Approved, 2026-11-30. *Was:* Drafted, 2026-11-30, by the coordinator.
+**Approved by:** sr-talbot, 2026-11-30, as drafted, in session ("Approve both"); recorded by the coordinator. At approval, the recommended value `00000000-0000-4000-8000-5eed00000001` is the one row 1 means. The merge-together and local-reset items stay with their owners.
 **Pull request:** _once opened_
 **Register rows:** S-01-T2's product column, held by `test.fixme` since [#339](https://github.com/WaxyWaxman/WaxWorks/pull/339). This order alone does not unblock it. The e2e constant is QA's (see Scope), and [M1-contracts-4](M1-contracts-4.md) loosens the check from the other side.
 
@@ -60,6 +60,6 @@ _Not yet._
 
 ### Needs a human
 
-- **The new value.** Recommended: `00000000-0000-4000-8000-5eed00000001`. It keeps the `5eed` marker that makes it findable, and puts `4` and `8` in the version and variant nibbles. Any RFC 9562 version-4-form constant works. _Status: recommended, not yet ratified._ Owner: whoever approves this order.
+- **The new value.** Recommended: `00000000-0000-4000-8000-5eed00000001`. It keeps the `5eed` marker that makes it findable, and puts `4` and `8` in the version and variant nibbles. Any RFC 9562 version-4-form constant works. *Approved 2026-11-30 by sr-talbot, as recommended.*
 - **Merging with the QA pull request.** Merge this order's pull request together with the QA one that changes `e2e/fixtures/stack.ts:22`, or accept job 7 being red between the two merges. Owner: the merger.
 - **Local stacks.** A database seeded under the old id keeps it until `supabase db reset`, because the seed refuses an existing Organization (A-165). The shared stack `qa-agent-playwright-13fffc` belongs to its owner to reset. No agent resets it.

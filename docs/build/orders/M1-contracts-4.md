@@ -2,8 +2,8 @@
 
 **Flow:** none. This is a contract fix found by `/qa automate` on S-01-T2 ([#339](https://github.com/WaxyWaxman/WaxWorks/pull/339)).
 **Milestone / track:** M1 / joint. There is no track, because `packages/contracts` is neither D's nor U's (conventions §5). **Both** owners review the pull request (workflow §4: *a change to `packages/contracts`*).
-**Status:** Drafted, 2026-11-30, by the coordinator.
-**Approved by:** _human, date_
+**Status:** Approved, 2026-11-30. *Was:* Drafted, 2026-11-30, by the coordinator.
+**Approved by:** sr-talbot, 2026-11-30, as drafted, in session ("Approve both"); recorded by the coordinator. At approval, scope is every id field (rows 2 and 3 stand). The `/qa stale` question stays open for `/qa`. **Both** owners still review the pull request that builds it.
 **Pull request:** _once opened_
 **Register rows:** S-01-T2's product column, with [M1-seed-2](M1-seed-2.md). Either order alone lets the seeded System Administrator's acts through. Doing both was the human's choice (sr-talbot, 2026-11-30, in session: "Both").
 
