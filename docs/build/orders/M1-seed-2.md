@@ -13,8 +13,8 @@
 
 **What this order builds.** The seed's fabricated id becomes an RFC 9562 version-4-form constant. Every test under `supabase/` that names the old value names the new one instead. **No migration, no function, no contract change.** The contract half is M1-contracts-4.
 
-**Not this order's to write** (workflow §1). QA changes these after this order merges, in a QA pull request:
-- `e2e/fixtures/stack.ts:22` (`SYSADMIN_AUTH_USER_ID`), which `auth.setup.ts` and `openSysadminWindow` read;
+**Not this order's to write** (workflow §1). QA changes these, in QA's own commits:
+- `e2e/fixtures/stack.ts:22` (`SYSADMIN_AUTH_USER_ID`), which `auth.setup.ts` and `openSysadminWindow` read. *Amended 2026-12-01 by the coordinator, finding 9: this one rides in #342 as QA commit `93fe77f`, as sr-talbot decided (Needs a human). The two below come in a QA pull request after this order merges;*
 - S-01-T2's `test.fixme`;
 - the register's S-01-T2 note.
 
@@ -59,6 +59,9 @@ _Written by the developer. One row per Checklist row, in the same order._
 | 5 | qa-reviewer | — | PR #342 | The e2e half is unverified end to end. The reviewer listed S-01-T2 with `playwright test --list`, but did not run the suite or the System Administrator setup step, because `:3000` is held by the shared stack's session. CI job 7 is the first run | observation | |
 | 6 | architect | A-109, A-101, A-165, A-171, A-110, A-87 | `supabase/seed.sql:60` | Pass. The RFC shape adds no hosted-database exposure. The hook depends on the row, not the id's shape. Nothing in the runbook or the migrations keys on the old value. The terminal fixture `…5eed-0000000000a1` is correctly left alone | observation | |
 | 7 | qa-reviewer, `/code-review` | — | `docs/build/orders/M1-seed-2.md:7` | The `Pull request:` line read `_once opened_` while #342 was open | observation | fixed by the coordinator (the header is the coordinator's) |
+| 8 | qa-reviewer (re-check) | A-110 | `supabase/seed.sql:55-61`; `supabase/tests/0060_seed.test.sql:29-30`, `:59-67`; Evidence row 5 | Re-check confirmed findings 1-2 fixed: the text is true with `uuid()` or `z.guid()`; test 3's assertion is byte-identical apart from its name and still fails on the old id (rolled back); Evidence `file:line` refs are right at 5490ede. Reviewer's own run: `db reset` exit 0; `supabase test db` `Files=30, Tests=1472` / `Result: PASS`; `0060` `1..45`, 45 ok; `test:repo` 688/688; `test:auth` 68/68; both gates clean. Shared stack untouched | observation | |
+| 9 | qa-reviewer (re-check) | — | `docs/build/orders/M1-seed-2.md:16-21` | Scope still said QA's `stack.ts` change lands in a later QA pull request, against the bundling now recorded under Needs a human | observation | fixed by the coordinator 2026-12-01 (Scope is the coordinator's) |
+| 10 | qa-reviewer (re-check) | — | `supabase/tests/0060_seed.test.sql:60-61`; `supabase/seed.sql:56-57`; Evidence row 1 | *"the strictest uuid check a caller may apply"* is imprecise: `z.uuidv4()` is stricter, though the version-4 value passes it too. Evidence row 1's Red and Green cells quote test 3 under its old name, so that Green no longer reproduces verbatim; finding 1's cell quotes the new one | observation | |
 
 ## Verdict
 
