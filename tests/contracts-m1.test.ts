@@ -1620,12 +1620,18 @@ describe("A-110 — the seed's System Administrator can act through the S contra
 });
 
 describe("A-98, A-4 — one id schema, matching Postgres uuid, on every id field (M1-contracts-4 row 2)", () => {
-  it("no contract uses Zod's uuid(); the shared id schema takes the seeded id and refuses a non-id", async () => {
+  it("no contract uses Zod's uuid() in any form, no id field is typed with raw zod; the shared id schema takes the seeded id and refuses a non-id", async () => {
     const { readdirSync } = await import("node:fs");
     const src = join(__dirname, "../packages/contracts/src");
     const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts"));
     expect(files.length).toBeGreaterThan(10);
-    for (const f of files) expect(readFileSync(join(src, f), "utf8"), f).not.toMatch(/\.uuid\(\)/);
+    for (const f of files) {
+      const text = readFileSync(join(src, f), "utf8");
+      // uuid(), uuid({ ... }), uuidv4(), uuidv7(): every form brings back the version check.
+      expect(text, f).not.toMatch(/\.uuid(v\d)?\(/);
+      // An id-named field takes the one shared schema, never its own z.string() (row 2).
+      expect(text, f).not.toMatch(/\b\w+_id\??:\s*z\./);
+    }
     expect(c.id.safeParse(SEEDED_OLD).success).toBe(true);
     expect(c.id.safeParse("not-a-uuid").success).toBe(false);
   });

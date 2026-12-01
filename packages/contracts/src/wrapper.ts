@@ -12,10 +12,12 @@ export const role = z.enum(["employee", "manager", "owner"]);
 export const initials = z.string().trim().min(1);
 
 /**
- * An id, as Postgres's `uuid` type accepts it: 8-4-4-4-12 hex, any version and
- * variant nibbles. Not Zod's `uuid()`, which takes only RFC 9562 versions 1-8
- * and so refused ids the database holds - the seed's fabricated System
- * Administrator's among them (M1-contracts-4). The function asserts again (A-4).
+ * An id: a subset of what Postgres's `uuid` type accepts - the canonical
+ * 8-4-4-4-12 hex form, any version or variant nibbles. Postgres also takes the
+ * braced and unhyphenated forms; this refuses them, the safe direction. Not
+ * Zod's `uuid()`, which takes only RFC 9562 versions 1-8 and so refused ids the
+ * database holds - the seed's fabricated System Administrator's among them
+ * (M1-contracts-4). The function asserts again (A-4).
  */
 export const id = z.guid();
 
