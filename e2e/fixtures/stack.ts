@@ -19,7 +19,7 @@ import { join } from "node:path";
 export const ORIGIN = "http://localhost:3000";
 
 /** The fabricated System Administrator's fixed id (seed.sql, A-110). */
-export const SYSADMIN_AUTH_USER_ID = "00000000-0000-0000-5eed-000000000001";
+export const SYSADMIN_AUTH_USER_ID = "00000000-0000-4000-8000-5eed00000001";
 
 export interface LocalStack {
   url: string;
