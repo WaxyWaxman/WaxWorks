@@ -7,10 +7,10 @@
 // is refused for someone already active (M-04 d47). A Manager reactivates an
 // Employee who shares any one of their Stores (M-04 d37).
 import { z } from "zod";
-import { contract, initials, managerHeader, pin } from "../wrapper";
+import { contract, initials, managerHeader, pin, id } from "../wrapper";
 
 export const UserReactivateInput = managerHeader.extend({
-  p_user_id: z.string().uuid(),
+  p_user_id: id,
   /** New initials, where theirs were reused while they were away (M-04 d19). */
   p_initials: initials.nullable(),
   /** A new PIN, where theirs was given to someone else while they were away (M-04 d40). Never logged (A-93). */
@@ -18,7 +18,7 @@ export const UserReactivateInput = managerHeader.extend({
 }).strict();
 export type UserReactivateInput = z.infer<typeof UserReactivateInput>;
 
-export const UserReactivateOutput = z.object({ user_id: z.string().uuid() });
+export const UserReactivateOutput = z.object({ user_id: id });
 export type UserReactivateOutput = z.infer<typeof UserReactivateOutput>;
 
 export const user_reactivate = contract("user_reactivate", UserReactivateInput, UserReactivateOutput);

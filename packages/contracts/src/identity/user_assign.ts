@@ -4,15 +4,15 @@
 // initials clash naming the holder and a PIN clash naming nobody, logging the
 // latter (M-04 d32). A Manager assigns Employees to their own Stores only.
 import { z } from "zod";
-import { contract, managerHeader } from "../wrapper";
+import { contract, managerHeader, id } from "../wrapper";
 
 export const UserAssignInput = managerHeader.extend({
-  p_user_id: z.string().uuid(),
-  p_store_id: z.string().uuid(),
+  p_user_id: id,
+  p_store_id: id,
 }).strict();
 export type UserAssignInput = z.infer<typeof UserAssignInput>;
 
-export const UserAssignOutput = z.object({ user_id: z.string().uuid() });
+export const UserAssignOutput = z.object({ user_id: id });
 export type UserAssignOutput = z.infer<typeof UserAssignOutput>;
 
 export const user_assign = contract("user_assign", UserAssignInput, UserAssignOutput);

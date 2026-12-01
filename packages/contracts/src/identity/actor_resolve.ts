@@ -6,16 +6,16 @@
 // Not modelled at M1: §6's exception for a Sale already Open and locked to a
 // deactivated User — there are no Sales until M4.
 import { z } from "zod";
-import { contract, initials, role } from "../wrapper";
+import { contract, initials, role, id } from "../wrapper";
 
 export const ActorResolveInput = z.strictObject({
   p_initials: initials,
-  p_terminal_id: z.string().uuid(),
+  p_terminal_id: id,
 });
 export type ActorResolveInput = z.infer<typeof ActorResolveInput>;
 
 export const ActorResolveOutput = z.object({
-  user_id: z.string().uuid(),
+  user_id: id,
   /** The prompt confirms with the name, never by echoing the letters (E-01 d19). */
   display_name: z.string(),
   role,

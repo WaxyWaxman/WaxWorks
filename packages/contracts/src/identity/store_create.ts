@@ -9,7 +9,7 @@
 // from the Owner's form to the Server Action's Auth call and never reaches this
 // function (conventions §5, *What never reaches a definer function*).
 import { z } from "zod";
-import { contract, managerHeader } from "../wrapper";
+import { contract, managerHeader, id } from "../wrapper";
 
 export const StoreCreateInput = managerHeader.extend({
   p_trading_name: z.string().trim().min(1),
@@ -18,7 +18,7 @@ export const StoreCreateInput = managerHeader.extend({
 export type StoreCreateInput = z.infer<typeof StoreCreateInput>;
 
 export const StoreCreateOutput = z.object({
-  store_id: z.string().uuid(),
+  store_id: id,
   /** Seven digits, never editable (M-06 d47, d70). */
   store_number: z.string().regex(/^[0-9]{7}$/),
   position: z.number().int().positive(),
