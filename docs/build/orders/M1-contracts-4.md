@@ -4,7 +4,7 @@
 **Milestone / track:** M1 / joint. There is no track, because `packages/contracts` is neither D's nor U's (conventions §5). **Both** owners review the pull request (workflow §4: *a change to `packages/contracts`*).
 **Status:** In review, 2026-11-30 — built with `/develop` on `build/m1-contracts-4`. *Was:* Approved, 2026-11-30. *Before that:* Drafted, 2026-11-30, by the coordinator.
 **Approved by:** sr-talbot, 2026-11-30, as drafted, in session ("Approve both"); recorded by the coordinator. At approval, scope is every id field (rows 2 and 3 stand). The `/qa stale` question stays open for `/qa`. **Both** owners still review the pull request that builds it.
-**Pull request:** _once opened_
+**Pull request:** [#341](https://github.com/WaxyWaxman/WaxWorks/pull/341)
 **Register rows:** S-01-T2's product column, with [M1-seed-2](M1-seed-2.md). Either order alone lets the seeded System Administrator's acts through. Doing both was the human's choice (sr-talbot, 2026-11-30, in session: "Both").
 
 ## Scope
@@ -43,7 +43,13 @@ _Written by the developer. One row per Checklist row, in the same order._
 
 | # | Reviewer | Decision cited | `file:line` | Finding | Severity | Developer |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 1 | qa-reviewer | the coverage gate (`check_coverage.py --order`) | `docs/build/orders/M1-contracts-4.md:28` | Checklist row 3 cites only `conventions §5`, so `check_coverage.py --order` exits 1 (*names no decision*). The coordinator wrote the row; the developer may not reword it. Needs the approver to amend the citation, e.g. to A-108, whose test `tests/contracts-m1.test.ts:97` is the row's evidence. `/code-review` raised it too | should | — (Checklist row: a human's) |
+| 2 | architect | A-98 | `packages/contracts/src/wrapper.ts:14-16` | The comment *as Postgres's `uuid` type accepts it* overstates the match: `z.guid()` refuses the braced and unhyphenated forms Postgres accepts, which is the safe direction. Reword as *a subset of what Postgres's `uuid` accepts: the canonical 8-4-4-4-12 form, any version or variant*. qa-reviewer and `/code-review` raised it too | should | |
+| 3 | architect | A-98; row 2 | `tests/contracts-m1.test.ts:1630` | The guard `/\.uuid\(\)/` misses `z.uuidv4()`, `z.uuidv7()` and `z.uuid({ … })`, which would bring the defect back. Widen it to `/\.uuid(v\d)?\(/`. qa-reviewer adds that the test proves only that `.uuid()` is absent, not row 2's *every id field uses the one shared id schema*: a bare `z.string()` id field would pass | should | |
+| 4 | architect, qa-reviewer | A-110 | `e2e/S-01/S-01-T2.spec.ts:24-35` | The `fixme` comment and its reason string name `z.string().uuid()` as the blocker, which is false once this merges. QA's change that lifts the `fixme` replaces both | observation | |
+| 5 | architect, qa-reviewer, `/code-review` | A-98 (the fake is the second `WaxClient`) | `packages/contracts/src/wrapper.ts:20`; `packages/contracts/src/fake/identity.ts` | Pre-existing, neither introduced nor widened here: `id` accepts uppercase hex, as `uuid()` did. Postgres lower-cases, but the fake compares strings with case kept, so an uppercase id can be `not_found` on the fake where the database matches | observation | |
+| 6 | architect | A-98 (*parse the output*) | `packages/contracts/src/wrapper.ts:109-111` | Unchecked: if any output field typed `id` came from a `text` column rather than `uuid`, the contract was its only shape check, and that check is now looser. Not verified field by field | observation | |
+| 7 | qa-reviewer, `/code-review` | — | `docs/build/orders/M1-contracts-4.md:7` | The `Pull request:` line read `_once opened_` while #341 was open | observation | fixed by the coordinator (the header is the coordinator's) |
 
 ## Verdict
 
