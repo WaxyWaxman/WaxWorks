@@ -225,9 +225,22 @@ Only after `/qa ready` passes for the row (§8). Then:
   read seeded rows through the local CLI. Its one write is A-171's: the
   fabricated System Administrator's `enrolment_open_until`, as `postgres`, on
   the local stack only.
+  A shape that is only read (two Stores, a second Organization) comes from the
+  seed. A spec that consumes a principal or Store state — ends or changes a
+  session, moves a pick, closes a Store's manager-only line — makes a
+  worker-scoped Organization through the product: Create Organization as the
+  seeded System Administrator, the Owner's invite from the mail container, a
+  passkey, then what the spec needs, with per-run tagged names (A-173).
 - Assert the record where the design is permissive: a row that says "proceeds and
   raises a review flag" asserts the flag row exists with an attributable actor, not
-  merely that the action succeeded.
+  merely that the action succeeded. Read it **as the acting principal** — a GET
+  to PostgREST with that principal's own session, through the fixture, over its
+  fixed list of tables; a clause over the whole database (*no record holds the
+  digits*) uses a templated read named in `e2e/fixtures/stack.ts`. A spec passes
+  no SQL and writes nothing (A-173).
+- Do not move time. An expiry computed by a clock is asserted in pgTAP or
+  `tests/auth`; the end-to-end row asserts only the states reachable without
+  waiting (A-173).
 - Set the row `Automated` for that target, fill `Spec`, and commit the spec in the
   same change as the register row.
 
