@@ -2,9 +2,9 @@
 
 **Flow:** none. The seed serves every M1 flow and belongs to none ([architecture](../../architecture.md) A-101, A-145), as for [M1-seed](M1-seed.md) and [M1-seed-2](M1-seed-2.md). Its rows cite A-n decisions and the flow decisions of the functions it calls.
 **Milestone / track:** M1 / D. *As for M1-seed: the lane hook reads a track only from an `<ID>-<D|U>-M<n>.md` name, so it enforces none for this file. The work is D's tree alone (`supabase/`, and `tests/auth/` where a fixture stands beside the seed), and the developer keeps to it.*
-**Status:** Drafted, 2026-12-01, by the coordinator.
-**Approved by:** _not yet_
-**Pull request:** _once opened_
+**Status:** Approved, 2026-12-01. *Was:* Drafted, 2026-12-01, by the coordinator.
+**Approved by:** sr-talbot, 2026-12-01, as drafted, in session ("Approve as drafted"); recorded by the coordinator. At approval the Needs a human items were settled as recommended: A-173 (3) is read as the recommended shape (a second Owner creates the second Store in the seeded Organization; the second Organization has its own Owner, Manager and Store); the seeded values are the table's; the second Owner holds no initials, PIN or assignment. The local-stack and merge-order items stay with their owners.
+**Pull request:** [#346](https://github.com/WaxyWaxman/WaxWorks/pull/346) (the order); the build _once opened_
 **Register rows:** none directly. This order seeds the **read-only** multi-Store and multi-Organization shapes that A-173 (3) assigns to the seed. The M1 rows that wait on *a fixture the seed lacks* ([register](../../qa/e2e-register.md) M1 view): E-01-T10, T11, T15–T17, T25; M-04-T8, T11, T12, T15, T18, T19, T24, T29, T32; O-01-T2, T10, T13, T16. A-173 (3) splits those rows. A row that only **reads** the shapes uses this seed. A row that **consumes** a principal or a Store's state makes a worker-scoped Organization through the product instead. Sorting the rows between the two is `/qa register`'s job, not this order's.
 
 ## Scope
@@ -95,8 +95,8 @@ _Not yet._
   - *Recommended* (the Checklist is written to it): the second Store sits in the seeded Organization, with a second Owner who creates it, and the second Organization has its own Owner, Manager and Store. That adds two Owners and two Managers, as consequence (4) says, and seeds both shapes A-173's *Why* names: *two Stores in one Organization, a second Organization*.
   - The alternative: the first Owner creates the second Store, and the seed moves their pick back with `session_select_store`. That adds one Owner, not two, which contradicts consequence (4), and it puts the shared first Owner's pick history into the seed.
 
-  Owner: the approver. _Status: recommended, not yet ratified._
-- **The seeded values.** All under `.test`, none able to receive mail. _Status: recommended, not yet ratified._
+  Owner: the approver. *Approved 2026-12-01 by sr-talbot, as recommended.*
+- **The seeded values.** All under `.test`, none able to receive mail. *Approved 2026-12-01 by sr-talbot, as recommended.*
 
   | Shape | Name | Email | Initials | PIN |
   |---|---|---|---|---|
@@ -109,6 +109,6 @@ _Not yet._
   | Its Manager | Other Manager | `manager@other.waxworks.test` | `OM` | `3456` |
 
   The PINs are distinct from the seeded Manager's `1234`, so a spec that types one cannot reach another principal's Store by accident. A seeded PIN is a known credential, which is acceptable only because production is never seeded (A-109).
-- **The second Owner's assignment.** As recommended, the second Owner creates the second Store but holds no assignment, initials or PIN, as the first Owner does today. If a read-only row needs an Owner **at the till** of the second Store, the Owner needs initials and a PIN (M-04 d35). That is a change to this row before approval, not a choice for the developer. Owner: the approver, with `/qa`.
+- **The second Owner's assignment.** As recommended, the second Owner creates the second Store but holds no assignment, initials or PIN, as the first Owner does today. If a read-only row needs an Owner **at the till** of the second Store, the Owner needs initials and a PIN (M-04 d35). That is a change to this row before approval, not a choice for the developer. Owner: the approver, with `/qa`. *Settled 2026-12-01 by sr-talbot: none, as recommended.*
 - **Local stacks.** A database seeded before this order keeps its old rows until `supabase db reset`, because the seed refuses an existing Organization (A-165). The shared stack `qa-agent-playwright-13fffc` belongs to its owner to reset; no agent resets it. Until it is reset, a spec using the new principals fails there. Owner: the shared stack's owner.
 - **Merge order with QA.** A-170's setup signs in only the principals it lists, so this order alone breaks no e2e run. QA's change (the new principals, their stored sign-ins, the templated id reads) follows after it merges. Owner: `/qa`.
