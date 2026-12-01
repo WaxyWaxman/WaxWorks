@@ -1,6 +1,8 @@
 -- M1 seed (D) — what `supabase db reset` leaves behind (docs/build/orders/M1-seed.md).
--- Rows 2, 3, 4, 6, 7, 8, 9, 10, 16, 17 and 19 of the order. Reads the seeded state;
--- writes nothing that survives (the one terminal below is a fixture, rolled back).
+-- Rows 2, 3, 4, 6, 7, 8, 9, 10, 16, 17 and 19 of the order, and rows 1, 3–9 of
+-- docs/build/orders/M1-seed-3.md (A-173's second Organization and second Store, at
+-- the end). Reads the seeded state; writes nothing that survives (the terminals and
+-- the hook's links below are fixtures, rolled back).
 --
 -- Row 19: every count reads the seed's own rows — the Organization whose creation
 -- entry names the fabricated System Administrator, the system_administrators row
@@ -31,12 +33,17 @@ select no_plan();
 create function pg_temp.sysadmin() returns uuid language sql immutable as $$
   select '00000000-0000-4000-8000-5eed00000001'::uuid
 $$;
--- Row 19: the seed's Organization is the one its creation entry says the fabricated
--- System Administrator created, not whichever is named WaxWorks Dev.
-create function pg_temp.org() returns uuid language sql stable as $$
+-- Row 19: a seeded Organization is one whose creation entry says the fabricated
+-- System Administrator created it. M1-seed-3: the seed creates two (A-173), so each
+-- is found by that entry and by its name.
+create function pg_temp.seeded_org(p_name text) returns uuid language sql stable as $$
   select o.id from public.organizations o
    where o.log -> 0 ->> 'action' = 'organization_created'
      and (o.log -> 0 ->> 'actor_user_id')::uuid = pg_temp.sysadmin()
+     and o.name = p_name
+$$;
+create function pg_temp.org() returns uuid language sql stable as $$
+  select pg_temp.seeded_org('WaxWorks Dev')
 $$;
 create function pg_temp.store() returns uuid language sql stable as $$
   select s.id from public.stores s where s.org_id = pg_temp.org() and s.trading_name = 'Seed Records'
@@ -87,10 +94,12 @@ select is(authz.access_token_hook(jsonb_build_object(
   'A-171, A-131 - with no window, the hook issues the fabricated System Administrator no enrolment session: no_principal');
 
 -- ── Row 2: A-145 — the Organization and its first Owner, by organization_create ──
-select is((select count(*)::int from public.organizations o
+-- M1-seed-3 row 1: two since A-173, each by name; was exactly one (M1-seed row 2).
+select is((select array_agg(o.name order by o.name) from public.organizations o
             where o.log -> 0 ->> 'action' = 'organization_created'
-              and (o.log -> 0 ->> 'actor_user_id')::uuid = pg_temp.sysadmin()), 1,
-  'A-145 - exactly one Organization is seeded: one creation entry names the fabricated System Administrator');
+              and (o.log -> 0 ->> 'actor_user_id')::uuid = pg_temp.sysadmin()),
+          array['WaxWorks Dev', 'WaxWorks Other'],
+  'A-145, A-173 - exactly two Organizations are seeded, WaxWorks Dev and WaxWorks Other: their creation entries, and only theirs, name the fabricated System Administrator');
 select is((select row(o.name, o.active)::text from public.organizations o where o.id = pg_temp.org()), row('WaxWorks Dev', true)::text,
   'A-145 - the seeded Organization is WaxWorks Dev, active');
 select is((select o.log -> 0 ->> 'action' from public.organizations o where o.id = pg_temp.org()), 'organization_created',
@@ -104,10 +113,13 @@ select is((select o.log -> 0 ->> 'principal' from public.organizations o where o
 select ok(coalesce((select (o.log -> 0 ->> 'actor_user_id')::uuid from public.organizations o where o.id = pg_temp.org())
           = (select a.auth_user_id from public.system_administrators a where a.auth_user_id = pg_temp.sysadmin() and a.active), false),
   'A-110 - the active system_administrators row is the actor on the creation entry');
-select is((select count(*)::int from public.users u where u.org_id = pg_temp.org() and u.role = 'owner'), 1,
-  'A-145 - exactly one Owner is seeded');
+-- M1-seed-3 row 1: WaxWorks Dev holds two Owners since A-173, each by name; was one.
+select is((select array_agg(u.display_name order by u.display_name) from public.users u
+            where u.org_id = pg_temp.org() and u.role = 'owner'),
+          array['Dev Owner', 'Dev Owner Two'],
+  'A-145, A-173 - WaxWorks Dev''s Owners are exactly Dev Owner and Dev Owner Two');
 select is((select row(u.display_name, u.email, u.active, u.initials, u.auth_user_id)::text
-             from public.users u where u.org_id = pg_temp.org() and u.role = 'owner'),
+             from public.users u where u.org_id = pg_temp.org() and u.role = 'owner' and u.display_name = 'Dev Owner'),
           row('Dev Owner', 'owner@seed.waxworks.test', true, null::text, null::uuid)::text,
   'A-145, S-01 d5 - the Owner: Dev Owner, owner@seed.waxworks.test, active, no initials, auth_user_id null');
 select ok(coalesce((select (o.log -> 0 -> 'after' ->> 'owner_user_id')::uuid from public.organizations o where o.id = pg_temp.org())
@@ -122,7 +134,10 @@ select is((select count(*)::int from public.user_pins p where p.user_id = pg_tem
 select lives_ok($$ select authz.pin_pepper() $$, 'A-115 - authz.pin_pepper() returns without raising on the seeded database');
 
 -- ── Row 6: A-112, O-01 d2, A-142 — the Store, by store_create ──────────────
-select is((select count(*)::int from public.stores s where s.org_id = pg_temp.org()), 1, 'A-112 - exactly one Store is seeded');
+-- M1-seed-3 row 1: WaxWorks Dev holds two Stores since A-173, each by name; was one.
+select is((select array_agg(s.trading_name order by s.trading_name) from public.stores s where s.org_id = pg_temp.org()),
+          array['Seed Records', 'Seed Records Annex'],
+  'A-112, A-173 - WaxWorks Dev''s Stores are exactly Seed Records and Seed Records Annex');
 select is((select row(s.store_number, s.position, s.trading_name, s.store_account_email, s.auth_user_id)::text
              from public.stores s where s.id = pg_temp.store()),
           row(1000001, 1, 'Seed Records', 'store@seed.waxworks.test', null::uuid)::text,
@@ -164,8 +179,11 @@ select is((select count(*)::int from (
   'O-01 d18 - no two of the seeded Organization''s addresses are equal ignoring case');
 
 -- ── Row 10: §7, M-04 d27, d28, d34 — the Users ─────────────────────────────
-select is((select count(*)::int from public.users u where u.org_id = pg_temp.org()), 3,
-  'M-04 d27 - three Users seeded: the Owner, one Manager, one Employee');
+-- M1-seed-3 row 1: five since A-173, each by name; was three.
+select is((select array_agg(row(u.display_name, u.role)::text order by u.display_name) from public.users u where u.org_id = pg_temp.org()),
+          array[row('Dev Employee', 'employee')::text, row('Dev Manager', 'manager')::text, row('Dev Manager Two', 'manager')::text,
+                row('Dev Owner', 'owner')::text, row('Dev Owner Two', 'owner')::text],
+  'M-04 d27, A-173 - WaxWorks Dev''s Users are exactly Dev Employee, Dev Manager, Dev Manager Two, Dev Owner and Dev Owner Two, in those roles');
 select is((select row(u.role, u.initials, u.display_name, u.active)::text from public.users u
             where u.id = pg_temp.person('manager@seed.waxworks.test')),
           row('manager', 'DM', 'Dev Manager', true)::text,
@@ -177,10 +195,12 @@ select is((select array_agg(a.store_id) from public.store_assignments a where a.
           array[pg_temp.store()], 'M-04 d27 - the Manager is assigned to the seeded Store');
 select is((select array_agg(a.store_id) from public.store_assignments a where a.user_id = pg_temp.employee()),
           array[pg_temp.store()], 'M-04 d27 - the Employee is assigned to the seeded Store');
-select is((select count(*)::int from public.user_pins p
+-- M1-seed-3 row 8: two Managers since A-173, each by name; was a count of one.
+select is((select array_agg(u.display_name order by u.display_name) from public.user_pins p
              join public.users u on u.id = p.user_id
-            where u.org_id = pg_temp.org() and u.role = 'manager'), 1,
-  'M-04 d28 - each seeded Manager has a user_pins row');
+            where u.org_id = pg_temp.org() and u.role = 'manager'),
+          array['Dev Manager', 'Dev Manager Two'],
+  'M-04 d28 - each seeded Manager has a user_pins row: Dev Manager and Dev Manager Two');
 select is((select count(*)::int from public.user_pins p
              join public.users u on u.id = p.user_id
             where u.org_id = pg_temp.org() and u.role = 'employee'), 0,
@@ -236,6 +256,241 @@ select is((app.manager_authorize_pin(p_pin => '1234', p_terminal_id => '00000000
                                      p_request_id => gen_random_uuid()) ->> 'user_id')::uuid,
           pg_temp.person('manager@seed.waxworks.test'),
   'M-04 d28 - manager_authorize_pin on a store session of the seeded Store resolves the seeded Manager''s PIN to that Manager');
+select set_config('request.jwt.claims', '', true);
+
+-- ══ M1-seed-3: A-173 (3) — a second Organization and a second Store ═══════════
+-- docs/build/orders/M1-seed-3.md, the values approved 2026-12-01 by sr-talbot under
+-- its Needs a human. Every shape is found by name — Organization, Store trading name,
+-- User display name — never by a count alone.
+create function pg_temp.other_org() returns uuid language sql stable as $$
+  select pg_temp.seeded_org('WaxWorks Other')
+$$;
+create function pg_temp.user_named(p_org uuid, p_name text) returns uuid language sql stable as $$
+  select u.id from public.users u where u.org_id = p_org and u.display_name = p_name
+$$;
+create function pg_temp.store_named(p_org uuid, p_name text) returns uuid language sql stable as $$
+  select s.id from public.stores s where s.org_id = p_org and s.trading_name = p_name
+$$;
+create function pg_temp.annex() returns uuid language sql stable as $$
+  select pg_temp.store_named(pg_temp.org(), 'Seed Records Annex')
+$$;
+create function pg_temp.other_store() returns uuid language sql stable as $$
+  select pg_temp.store_named(pg_temp.other_org(), 'Other Records')
+$$;
+
+-- ── Row 1: A-173 — the shapes, by name ─────────────────────────────────────
+select is((select row(o.name, o.active)::text from public.organizations o where o.id = pg_temp.other_org()),
+          row('WaxWorks Other', true)::text,
+  'A-173 - the second Organization is WaxWorks Other, active');
+select is((select array_agg(s.trading_name order by s.trading_name) from public.stores s where s.org_id = pg_temp.other_org()),
+          array['Other Records'],
+  'A-173 - WaxWorks Other''s Stores are exactly Other Records');
+select is((select array_agg(row(u.display_name, u.role)::text order by u.display_name) from public.users u where u.org_id = pg_temp.other_org()),
+          array[row('Other Manager', 'manager')::text, row('Other Owner', 'owner')::text],
+  'A-173 - WaxWorks Other''s Users are exactly Other Manager and Other Owner, in those roles: no Employee');
+select is((select row(u.role, u.initials, u.display_name, u.active)::text from public.users u
+            where u.id = pg_temp.employee()),
+          row('employee', 'DE', 'Dev Employee', true)::text,
+  'A-173 - the seeded Employee is unchanged: Dev Employee, initials DE, active');
+select is((select array_agg(a.store_id) from public.store_assignments a where a.user_id = pg_temp.employee()),
+          array[pg_temp.store()], 'A-173 - the seeded Employee still holds Seed Records only');
+select is((select row(u.role, u.email, u.active, u.initials, u.auth_user_id)::text from public.users u
+            where u.id = pg_temp.user_named(pg_temp.org(), 'Dev Owner Two')),
+          row('owner', 'owner2@seed.waxworks.test', true, null::text, null::uuid)::text,
+  'A-173 - Dev Owner Two: an Owner of WaxWorks Dev, owner2@seed.waxworks.test, active, no initials, auth_user_id null');
+select is((select row(u.role, u.email, u.active, u.initials, u.auth_user_id)::text from public.users u
+            where u.id = pg_temp.user_named(pg_temp.other_org(), 'Other Owner')),
+          row('owner', 'owner@other.waxworks.test', true, null::text, null::uuid)::text,
+  'A-173 - Other Owner: the Owner of WaxWorks Other, owner@other.waxworks.test, active, no initials, auth_user_id null');
+select is((select row(u.role, u.email, u.initials, u.active)::text from public.users u
+            where u.id = pg_temp.user_named(pg_temp.org(), 'Dev Manager Two')),
+          row('manager', 'manager2@seed.waxworks.test', 'DT', true)::text,
+  'A-173 - Dev Manager Two: a Manager of WaxWorks Dev, manager2@seed.waxworks.test, initials DT, active');
+select is((select row(u.role, u.email, u.initials, u.active)::text from public.users u
+            where u.id = pg_temp.user_named(pg_temp.other_org(), 'Other Manager')),
+          row('manager', 'manager@other.waxworks.test', 'OM', true)::text,
+  'A-173 - Other Manager: the Manager of WaxWorks Other, manager@other.waxworks.test, initials OM, active');
+select is((select row(s.position, s.store_account_email, s.active)::text from public.stores s where s.id = pg_temp.annex()),
+          row(2, 'store2@seed.waxworks.test', true)::text,
+  'A-173, O-01 d2 - Seed Records Annex: WaxWorks Dev''s second Store, position 2, store2@seed.waxworks.test, active');
+select is((select row(s.position, s.store_account_email, s.active)::text from public.stores s where s.id = pg_temp.other_store()),
+          row(1, 'store@other.waxworks.test', true)::text,
+  'A-173, O-01 d2 - Other Records: WaxWorks Other''s Store, position 1, store@other.waxworks.test, active');
+-- store_create wrote each new Store's configuration (A-112), as for Seed Records.
+create function pg_temp.store_config(p_store uuid) returns int[] language sql stable as $$
+  select array[(select count(*)::int from public.store_settings x where x.store_id = p_store),
+               (select count(*)::int from public.tender_types x where x.store_id = p_store),
+               (select count(*)::int from public.currencies x where x.store_id = p_store),
+               (select count(*)::int from public.tax_groups x where x.store_id = p_store)]
+$$;
+select is(pg_temp.store_config(pg_temp.annex()), array[1, 12, 2, 1],
+  'A-112, O-01 d2 - store_create wrote Seed Records Annex''s settings, twelve tenders, two currencies and one tax group');
+select is(pg_temp.store_config(pg_temp.other_store()), array[1, 12, 2, 1],
+  'A-112, O-01 d2 - store_create wrote Other Records''s settings, twelve tenders, two currencies and one tax group');
+
+-- ── Row 3: A-145 — the second Organization through organization_create, as the fabricated row ──
+select ok(coalesce((select o.log -> 0 ->> 'action' = 'organization_created'
+                       and (o.log -> 0 ->> 'actor_user_id')::uuid = pg_temp.sysadmin()
+                       and o.log -> 0 ->> 'principal' = 'sysadmin'
+                      from public.organizations o where o.id = pg_temp.other_org()), false),
+  'A-145, A-173 - WaxWorks Other''s creation entry is organization_created by the fabricated System Administrator, principal sysadmin');
+select ok(coalesce((select (o.log -> 0 -> 'after' ->> 'owner_user_id')::uuid from public.organizations o where o.id = pg_temp.other_org())
+          = pg_temp.user_named(pg_temp.other_org(), 'Other Owner'), false),
+  'A-145, A-173 - WaxWorks Other''s creation entry names Other Owner, so organization_create wrote both');
+
+-- ── Row 5: A-101, A-170 — the Auth half, for both Organizations ────────────
+select is((select count(*)::int from public.stores s
+            where s.org_id in (pg_temp.org(), pg_temp.other_org()) and s.auth_user_id is not null), 0,
+  'A-101, A-170 - no Store of either seeded Organization has an auth_user_id');
+select is((select count(*)::int from public.users u
+            where u.org_id in (pg_temp.org(), pg_temp.other_org()) and u.auth_user_id is not null), 0,
+  'A-101, A-170 - no User of either seeded Organization has an auth_user_id');
+select ok(pg_temp.other_org() is not null and pg_temp.annex() is not null and not exists (select 1 from auth.users),
+  'A-101, A-170 - with both new shapes seeded, auth.users holds no row');
+
+-- ── Row 6: E-01 d36, d43 — each Owner's pick ───────────────────────────────
+select ok(coalesce((select u.selected_store_id from public.users u where u.id = pg_temp.user_named(pg_temp.org(), 'Dev Owner'))
+          = pg_temp.store(), false),
+  'E-01 d43, A-170 - Dev Owner''s pick stays Seed Records: the second Store was created on another Owner''s session');
+select ok(coalesce((select u.selected_store_id from public.users u where u.id = pg_temp.user_named(pg_temp.org(), 'Dev Owner Two'))
+          = pg_temp.annex(), false),
+  'E-01 d36, d43 - Dev Owner Two''s pick is Seed Records Annex, the Store they created');
+select ok(coalesce((select u.selected_store_id from public.users u where u.id = pg_temp.user_named(pg_temp.other_org(), 'Other Owner'))
+          = pg_temp.other_store(), false),
+  'E-01 d36, d43 - Other Owner''s pick is Other Records, the Store they created');
+select ok(coalesce((select s.log -> 0 ->> 'actor_user_id' from public.stores s where s.id = pg_temp.annex())
+          = pg_temp.user_named(pg_temp.org(), 'Dev Owner Two')::text, false),
+  'E-01 d43 - Seed Records Annex was created by Dev Owner Two');
+select ok(coalesce((select s.log -> 0 ->> 'actor_user_id' from public.stores s where s.id = pg_temp.other_store())
+          = pg_temp.user_named(pg_temp.other_org(), 'Other Owner')::text, false),
+  'E-01 d43 - Other Records was created by Other Owner');
+
+-- ── Row 7: O-01 d18 — distinct addresses in each Organization, all under .test ──
+create function pg_temp.addresses(p_org uuid) returns setof text language sql stable as $$
+  select u.email from public.users u where u.org_id = p_org and u.email is not null
+  union all
+  select s.store_account_email from public.stores s where s.org_id = p_org and s.store_account_email is not null
+$$;
+select is((select count(*)::int from (select pg_catalog.lower(pg_catalog.btrim(e, E' \t\n\r')) from pg_temp.addresses(pg_temp.org()) e
+                                       group by 1 having count(*) > 1) d), 0,
+  'O-01 d18 - no two of WaxWorks Dev''s addresses, its new Owner, Manager and store account among them, are equal after trim and case-fold');
+select is((select count(*)::int from (select pg_catalog.lower(pg_catalog.btrim(e, E' \t\n\r')) from pg_temp.addresses(pg_temp.other_org()) e
+                                       group by 1 having count(*) > 1) d), 0,
+  'O-01 d18 - no two of WaxWorks Other''s addresses are equal after trim and case-fold');
+select is((select array_agg(e order by e collate "C") from pg_temp.addresses(pg_temp.org()) e),
+          array['manager2@seed.waxworks.test', 'manager@seed.waxworks.test', 'owner2@seed.waxworks.test', 'owner@seed.waxworks.test',
+                'store2@seed.waxworks.test', 'store@seed.waxworks.test'],
+  'O-01 d18 - WaxWorks Dev''s addresses are exactly its two Owners'', its two Managers'' and its two store accounts''');
+select is((select array_agg(e order by e collate "C") from pg_temp.addresses(pg_temp.other_org()) e),
+          array['manager@other.waxworks.test', 'owner@other.waxworks.test', 'store@other.waxworks.test'],
+  'O-01 d18 - WaxWorks Other''s addresses are exactly its Owner''s, its Manager''s and its store account''s');
+
+-- ── Row 8: M-04 d27, d34, d35 — the new Managers and Owners ────────────────
+select is((select array_agg(a.store_id) from public.store_assignments a
+            where a.user_id = pg_temp.user_named(pg_temp.org(), 'Dev Manager Two')),
+          array[pg_temp.annex()], 'M-04 d27, A-173 - Dev Manager Two holds Seed Records Annex only');
+select is((select array_agg(a.store_id) from public.store_assignments a
+            where a.user_id = pg_temp.user_named(pg_temp.other_org(), 'Other Manager')),
+          array[pg_temp.other_store()], 'M-04 d27, A-173 - Other Manager holds Other Records only');
+select is((select array_agg(a.user_id) from public.store_assignments a where a.store_id = pg_temp.annex()),
+          array[pg_temp.user_named(pg_temp.org(), 'Dev Manager Two')],
+  'M-04 d27 - Seed Records Annex is held by Dev Manager Two alone');
+select is((select array_agg(u.display_name order by u.display_name) from public.user_pins p join public.users u on u.id = p.user_id
+            where u.org_id = pg_temp.other_org()),
+          array['Other Manager'], 'M-04 d35 - in WaxWorks Other, Other Manager alone holds a PIN');
+select is((select p.set_by from public.user_pins p where p.user_id = pg_temp.user_named(pg_temp.org(), 'Dev Manager Two')), 'owner',
+  'M-04 d35, d59 - Dev Manager Two''s PIN was set by an Owner, at user_add');
+select is((select p.set_by from public.user_pins p where p.user_id = pg_temp.user_named(pg_temp.other_org(), 'Other Manager')), 'owner',
+  'M-04 d35, d59 - Other Manager''s PIN was set by an Owner, at user_add');
+select ok(coalesce((select u.log -> 0 ->> 'actor_user_id' from public.users u where u.id = pg_temp.user_named(pg_temp.org(), 'Dev Manager Two'))
+          = pg_temp.user_named(pg_temp.org(), 'Dev Owner Two')::text, false),
+  'M-04 d30 - Dev Manager Two was added by an Owner of their Organization, Dev Owner Two');
+select ok(coalesce((select u.log -> 0 ->> 'actor_user_id' from public.users u where u.id = pg_temp.user_named(pg_temp.other_org(), 'Other Manager'))
+          = pg_temp.user_named(pg_temp.other_org(), 'Other Owner')::text, false),
+  'M-04 d30 - Other Manager was added by their Organization''s Owner, Other Owner');
+select is((select row(u.log -> 0 ->> 'action', u.log -> 0 ->> 'actor_user_id', u.log -> 0 ->> 'principal')::text
+             from public.users u where u.id = pg_temp.user_named(pg_temp.org(), 'Dev Owner Two')),
+          row('user_added', pg_temp.person('owner@seed.waxworks.test')::text, 'person')::text,
+  'M-04 d30, A-173 - Dev Owner Two was added by user_add, by Dev Owner, on a personal session');
+-- Both Owners found first, so a missing Owner fails rather than holding nothing.
+create function pg_temp.new_owners() returns uuid[] language sql stable as $$
+  select array[pg_temp.user_named(pg_temp.org(), 'Dev Owner Two'), pg_temp.user_named(pg_temp.other_org(), 'Other Owner')]
+$$;
+select ok(array_position(pg_temp.new_owners(), null) is null
+          and not exists (select 1 from public.store_assignments a where a.user_id = any(pg_temp.new_owners())),
+  'M-04 d34 - Dev Owner Two and Other Owner both exist and neither holds an assignment');
+select ok(array_position(pg_temp.new_owners(), null) is null
+          and not exists (select 1 from public.user_pins p where p.user_id = any(pg_temp.new_owners())),
+  'M-04 d35 - Dev Owner Two and Other Owner both exist and neither holds a PIN');
+
+-- ── Row 9: A-142 — the three Store IDs, in the seed's order ────────────────
+select is((select array_agg(row(s.trading_name, s.store_number)::text order by s.store_number) from public.stores s
+            where s.id in (pg_temp.store(), pg_temp.annex(), pg_temp.other_store())),
+          array[row('Seed Records', 1000001)::text, row('Seed Records Annex', 1000002)::text, row('Other Records', 1000003)::text],
+  'A-142 - the seed''s Stores take 1000001, 1000002 and 1000003 in its order: Seed Records, Seed Records Annex, Other Records');
+
+-- ── Row 4: A-101, A-87 — each new block's claims are the hook's ────────────
+-- seed.sql's personal-session claims, copied as literals; tests/seed.test.ts holds
+-- every personal block of the file equal to one of these, key for key.
+create function pg_temp.seed_personal_claims(p_org uuid, p_user uuid) returns jsonb language sql immutable as $$
+  select jsonb_build_object('role', 'authenticated', 'principal', 'person', 'org_id', p_org, 'user_id', p_user)
+$$;
+create function pg_temp.seed_picked_claims(p_org uuid, p_user uuid, p_store uuid) returns jsonb language sql immutable as $$
+  select jsonb_build_object('role', 'authenticated', 'principal', 'person', 'org_id', p_org, 'user_id', p_user,
+                            'store_id', p_store)
+$$;
+-- The event Supabase Auth sends when a person signs in by passkey. The seeded Owners
+-- have no Auth user (row 5), so each is linked to a fabricated Auth id here — a
+-- fixture of this transaction only, undone below and rolled back with it.
+create function pg_temp.person_event(p_auth uuid) returns jsonb language sql immutable as $$
+  select jsonb_build_object('user_id', p_auth,
+           'claims', jsonb_build_object('sub', p_auth, 'role', 'authenticated',
+                                        'amr', jsonb_build_array(jsonb_build_object('method', 'passkey'))))
+$$;
+update public.users set auth_user_id = '00000000-0000-4000-8000-5eed000000b2'
+ where id = pg_temp.user_named(pg_temp.org(), 'Dev Owner Two');
+update public.users set auth_user_id = '00000000-0000-4000-8000-5eed000000b3'
+ where id = pg_temp.user_named(pg_temp.other_org(), 'Other Owner');
+-- With the Store each created picked: the shape the block that adds their Manager sets.
+select is(pg_temp.principal_shape(authz.access_token_hook(pg_temp.person_event('00000000-0000-4000-8000-5eed000000b2')) -> 'claims'),
+          pg_temp.principal_shape(pg_temp.seed_picked_claims(pg_temp.org(), pg_temp.user_named(pg_temp.org(), 'Dev Owner Two'), pg_temp.annex())),
+  'A-101, A-87 - the hook, fed Dev Owner Two''s event, issues the claims the seed sets before Dev Manager Two''s user_add');
+select is(pg_temp.principal_shape(authz.access_token_hook(pg_temp.person_event('00000000-0000-4000-8000-5eed000000b3')) -> 'claims'),
+          pg_temp.principal_shape(pg_temp.seed_picked_claims(pg_temp.other_org(), pg_temp.user_named(pg_temp.other_org(), 'Other Owner'), pg_temp.other_store())),
+  'A-101, A-87 - the hook, fed Other Owner''s event, issues the claims the seed sets before Other Manager''s user_add');
+-- With no Store picked, as each Owner stood before store_create: the pick cleared
+-- inside this transaction only.
+update public.users set selected_store_id = null
+ where id in (pg_temp.user_named(pg_temp.org(), 'Dev Owner Two'), pg_temp.user_named(pg_temp.other_org(), 'Other Owner'));
+select is(pg_temp.principal_shape(authz.access_token_hook(pg_temp.person_event('00000000-0000-4000-8000-5eed000000b2')) -> 'claims'),
+          pg_temp.principal_shape(pg_temp.seed_personal_claims(pg_temp.org(), pg_temp.user_named(pg_temp.org(), 'Dev Owner Two'))),
+  'A-101, A-87 - the hook, fed Dev Owner Two''s event with no Store picked, issues the claims the seed sets before Seed Records Annex''s store_create');
+select is(pg_temp.principal_shape(authz.access_token_hook(pg_temp.person_event('00000000-0000-4000-8000-5eed000000b3')) -> 'claims'),
+          pg_temp.principal_shape(pg_temp.seed_personal_claims(pg_temp.other_org(), pg_temp.user_named(pg_temp.other_org(), 'Other Owner'))),
+  'A-101, A-87 - the hook, fed Other Owner''s event with no Store picked, issues the claims the seed sets before Other Records''s store_create');
+-- The fixtures undone, so nothing below reads them.
+update public.users set auth_user_id = null, selected_store_id = pg_temp.annex()
+ where id = pg_temp.user_named(pg_temp.org(), 'Dev Owner Two');
+update public.users set auth_user_id = null, selected_store_id = pg_temp.other_store()
+ where id = pg_temp.user_named(pg_temp.other_org(), 'Other Owner');
+
+-- ── Row 8, integration: each new PIN resolves to its Manager at their Store ──
+-- The terminals are fixtures of this test only, rolled back.
+insert into public.terminals (id, org_id, store_id, name) values
+  ('00000000-0000-0000-5eed-0000000000a2', pg_temp.org(), pg_temp.annex(), 'Seed test till, Annex'),
+  ('00000000-0000-0000-5eed-0000000000a3', pg_temp.other_org(), pg_temp.other_store(), 'Seed test till, Other');
+select set_config('request.jwt.claims',
+  jsonb_build_object('role', 'authenticated', 'principal', 'store', 'org_id', pg_temp.org(), 'store_id', pg_temp.annex())::text, true);
+select is((app.manager_authorize_pin(p_pin => '2345', p_terminal_id => '00000000-0000-0000-5eed-0000000000a2',
+                                     p_request_id => gen_random_uuid()) ->> 'user_id')::uuid,
+          pg_temp.user_named(pg_temp.org(), 'Dev Manager Two'),
+  'M-04 d35 - manager_authorize_pin on a store session of Seed Records Annex resolves 2345 to Dev Manager Two');
+select set_config('request.jwt.claims',
+  jsonb_build_object('role', 'authenticated', 'principal', 'store', 'org_id', pg_temp.other_org(), 'store_id', pg_temp.other_store())::text, true);
+select is((app.manager_authorize_pin(p_pin => '3456', p_terminal_id => '00000000-0000-0000-5eed-0000000000a3',
+                                     p_request_id => gen_random_uuid()) ->> 'user_id')::uuid,
+          pg_temp.user_named(pg_temp.other_org(), 'Other Manager'),
+  'M-04 d35 - manager_authorize_pin on a store session of Other Records resolves 3456 to Other Manager');
 select set_config('request.jwt.claims', '', true);
 
 select * from finish();
