@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checkTarget, guard, isLoopback, ORIGIN, type LocalStack } from "../e2e/fixtures/stack";
 
 const root = join(__dirname, "..");
-const local = (url: string) => (): LocalStack => ({ url, publishableKey: "pk", secretKey: "sk" });
+const local = (url: string, mailUrl: string | null = null) => (): LocalStack => ({ url, publishableKey: "pk", secretKey: "sk", mailUrl });
 const never = (): LocalStack => {
   throw new Error("the guard read the stack (and its key) before checking PLAYWRIGHT_BASE_URL");
 };
@@ -52,6 +52,29 @@ describe("A-170 — the guard: the target is the local stack and http://localhos
     const r = checkTarget(ORIGIN, local("http://127.0.0.1:54321"));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.stack.url).toBe("http://127.0.0.1:54321");
+  });
+
+  // A-170, A-173 (3): the mail container is read by URL (e2e/fixtures/mail.ts), so
+  // the URL `supabase status` names for it is held to the API URL's rule.
+  it.each(["https://mail.example.com", "http://10.0.0.1:54324", "http://localhost.example.com:54324"])(
+    "a mail URL that is not loopback (%s) is refused, though the API URL is",
+    (mail) => {
+      const r = checkTarget(ORIGIN, local("http://127.0.0.1:54321", mail));
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.reason).toMatch(/mail URL that is not loopback/);
+    },
+  );
+
+  it("a loopback mail URL passes, and reaches the guarded stack", () => {
+    const r = checkTarget(ORIGIN, local("http://127.0.0.1:54321", "http://127.0.0.1:54324"));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.stack.mailUrl).toBe("http://127.0.0.1:54324");
+  });
+
+  it("a stack with no mail container passes the guard; the mail reader refuses it when used", () => {
+    const r = checkTarget(ORIGIN, local("http://127.0.0.1:54321", null));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.stack.mailUrl).toBeNull();
   });
 
   describe("guard() itself", () => {
@@ -112,6 +135,19 @@ describe("A-171 — e2e/ makes one table write, A-171's, and reaches the databas
     expect(calls.length).toBeGreaterThan(0);
     for (const c of calls) expect(c).toMatch(/^("status"|"db", "query", "--local")/);
     expect(code("e2e/fixtures/stack.ts")).not.toMatch(/["'](reset|stop|start|push|link)["']/);
+  });
+
+  // A-170: the mail reader GETs the local mail container and nothing else — no
+  // DELETE, no POST: the stack is shared, so a message is matched, never cleared.
+  it("the mail reader reads the URL the guard passed, with GET only", () => {
+    const mail = code("e2e/fixtures/mail.ts");
+    expect(mail).toMatch(/stack\.mailUrl/);
+    expect(mail).not.toMatch(/process\.env/);
+    expect(mail).not.toMatch(/method:\s*["'](DELETE|POST|PUT|PATCH)["']/i);
+    expect([...mail.matchAll(/fetch\(/g)]).toHaveLength(1);
+    expect(mail).toMatch(/fetch\(`\$\{base\}\$\{path\}`, \{ method: "GET" \}\)/);
+    const fetchers = sources.filter((f) => /\bfetch\(/.test(code(f)));
+    expect(fetchers.sort()).toEqual(["e2e/fixtures/auth-admin.ts", "e2e/fixtures/mail.ts"]);
   });
 
   it("PostgREST is reached only by auth-admin.ts, and only for rpc/auth_user_link", () => {

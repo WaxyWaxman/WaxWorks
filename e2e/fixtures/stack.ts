@@ -25,6 +25,13 @@ export interface LocalStack {
   url: string;
   publishableKey: string;
   secretKey: string;
+  /**
+   * The local mail container's web API (Mailpit), as `supabase status` names it,
+   * or null when the stack was started without it (`-x mailpit`). A-170: the e2e
+   * stack runs it, and a row that drives a product act sending email reads the
+   * delivered message from it (fixtures/mail.ts).
+   */
+  mailUrl: string | null;
 }
 
 declare const guarded: unique symbol;
@@ -92,7 +99,7 @@ export function localStack(): LocalStack {
   const publishableKey = json.PUBLISHABLE_KEY;
   const secretKey = json.SECRET_KEY;
   if (!url || !publishableKey || !secretKey) throw new Error("`supabase status` gave no API_URL or keys — is the local stack running (`supabase start`)?");
-  return { url, publishableKey, secretKey };
+  return { url, publishableKey, secretKey, mailUrl: json.MAILPIT_URL || json.INBUCKET_URL || null };
 }
 
 /**
@@ -113,6 +120,10 @@ export function checkTarget(base: string | undefined, readStack: () => LocalStac
   }
   if (!isLoopback(stack.url)) {
     return { ok: false, reason: `\`supabase status\` reports an API URL that is not loopback (${stack.url}). The setup runs against the local stack only.` };
+  }
+  // The mail container is read by URL too (fixtures/mail.ts), so it is held to the same rule.
+  if (stack.mailUrl !== null && !isLoopback(stack.mailUrl)) {
+    return { ok: false, reason: `\`supabase status\` reports a mail URL that is not loopback (${stack.mailUrl}). The suite reads the local mail container only.` };
   }
   return { ok: true, stack: stack as GuardedStack };
 }
