@@ -179,6 +179,13 @@ function firstWrite(src: string): number {
 
 /** A `jsonb_build_object(k, v, …)` argument list as key → string literal, or `<expr>` for anything else. */
 function buildObjectPairs(args: string): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(rawPairs(args)).map(([k, v]) => [k, /^'[^']*'$/.test(v) ? v.slice(1, -1) : "<expr>"]),
+  );
+}
+
+/** A `jsonb_build_object(k, v, …)` argument list as key → the value's text as written. */
+function rawPairs(args: string): Record<string, string> {
   const parts: string[] = [];
   let depth = 0;
   let inStr = false;
@@ -198,11 +205,7 @@ function buildObjectPairs(args: string): Record<string, string> {
   }
   parts.push(cur.trim());
   const out: Record<string, string> = {};
-  for (let i = 0; i + 1 < parts.length; i += 2) {
-    const key = (parts[i] ?? "").replace(/^'|'$/g, "");
-    const val = parts[i + 1] ?? "";
-    out[key] = /^'[^']*'$/.test(val) ? val.slice(1, -1) : "<expr>";
-  }
+  for (let i = 0; i + 1 < parts.length; i += 2) out[(parts[i] ?? "").replace(/^'|'$/g, "")] = parts[i + 1] ?? "";
   return out;
 }
 
@@ -318,6 +321,131 @@ describe("A-109 — production receives the migrations merged to main and is nev
     }
     for (const ok of ["supabase db push", "supabase db reset", "supabase test db"]) {
       expect(PUSHES_SEED.some((re) => re.test(ok)), ok).toBe(false);
+    }
+  });
+});
+
+// ── M1-seed-3 (docs/build/orders/M1-seed-3.md rows 2, 3, 4, 11) ─────────────
+// A-173's second Organization and second Store, read as text. What they leave in
+// the database is 0060_seed.test.sql's.
+describe("A-173 — seed.sql gains a second Organization and a second Store, each with its own Owner and Manager, through the definer functions (M1-seed-3)", () => {
+  /** Every `app.` call: the function, where it starts, and its argument text. */
+  const calls = [...code.matchAll(/\bapp\.([a-z_]+)\s*\(/g)].map((m) => ({
+    fn: m[1] ?? "",
+    at: m.index,
+    args: parenArgs(code, m.index + m[0].length - 1),
+  }));
+  /** The named argument `p_x => <expr>` of a call, as written. */
+  const arg = (args: string, name: string) =>
+    new RegExp(`\\b${name}\\s*=>\\s*([^,\\n]+?)\\s*(,|$)`, "m").exec(args)?.[1]?.trim() ?? null;
+  /** Every claims block that builds an object: where, its pairs as literals, and as written. */
+  const sets = [...code.matchAll(/set_config\(\s*'request\.jwt\.claims'\s*,\s*jsonb_build_object\(/g)].map((m) => {
+    const text = parenArgs(code, m.index + m[0].length - 1);
+    return { at: m.index, pairs: buildObjectPairs(text), exprs: rawPairs(text) };
+  });
+  const claimsBefore = (at: number) => [...sets].reverse().find((s) => s.at < at);
+  /** The call of `fn` whose arguments hold the string literal `literal`. */
+  const callWith = (fn: string, literal: string) => calls.find((c) => c.fn === fn && c.args.includes(`'${literal}'`));
+
+  /** The approved shapes (Needs a human, approved 2026-12-01 by sr-talbot): each by its function and a value it writes. */
+  const NEW_SHAPES: [string, string][] = [
+    ["user_add", "owner2@seed.waxworks.test"],
+    ["store_create", "Seed Records Annex"],
+    ["user_add", "manager2@seed.waxworks.test"],
+    ["organization_create", "WaxWorks Other"],
+    ["store_create", "Other Records"],
+    ["user_add", "manager@other.waxworks.test"],
+  ];
+
+  /** The literal `create function pg_temp.<name>(…)` builds in 0060_seed.test.sql, as key → literal or `<expr>`. */
+  const pgtap = readFileSync(join(root, "supabase/tests/0060_seed.test.sql"), "utf8");
+  const pgtapLiteral = (name: string) => {
+    const def = pgtap.search(new RegExp(`create function pg_temp\\.${name}\\(`));
+    if (def < 0) return undefined;
+    const open = pgtap.indexOf("jsonb_build_object(", def);
+    return buildObjectPairs(parenArgs(pgtap, open + "jsonb_build_object".length));
+  };
+
+  it.each(NEW_SHAPES)("row 2 — A-101: %s writes the shape holding '%s'", (fn, literal) => {
+    expect(callWith(fn, literal), `${fn} with '${literal}'`).toBeDefined();
+  });
+
+  it("row 2 — A-101: the file holds exactly one insert into (A-110's row) and no update or delete, the new blocks included", () => {
+    expect([...code.matchAll(/\binsert\s+into\b/gi)]).toHaveLength(1);
+    expect(code).not.toMatch(/\bupdate\b/i);
+    expect(code).not.toMatch(/\bdelete\b/i);
+  });
+
+  it("row 3 — A-145: both organization_create calls run under the sysadmin claims, as the fabricated System Administrator", () => {
+    const orgs = calls.filter((c) => c.fn === "organization_create");
+    expect(orgs).toHaveLength(2);
+    for (const c of orgs) {
+      const s = claimsBefore(c.at);
+      expect(s?.pairs.principal).toBe("sysadmin");
+      expect(s?.exprs.sub).toBe("c_sysadmin");
+      expect(arg(c.args, "p_actor_user_id")).toBe("c_sysadmin");
+    }
+  });
+
+  it("row 4 — A-101, A-87: every sysadmin claims block is the literal 0060 feeds the hook against, key for key", () => {
+    const want = pgtapLiteral("seed_block1_claims");
+    const sysadmin = sets.filter((s) => s.pairs.principal === "sysadmin");
+    expect(want).toBeDefined();
+    expect(sysadmin).toHaveLength(2);
+    for (const s of sysadmin) expect(s.pairs).toEqual(want);
+  });
+
+  it("row 4 — A-101, A-87: every personal session with no Store is 0060's pg_temp.seed_personal_claims literal and every one with a Store its pg_temp.seed_picked_claims literal, key for key", () => {
+    const personal = pgtapLiteral("seed_personal_claims");
+    const picked = pgtapLiteral("seed_picked_claims");
+    expect(personal, "pg_temp.seed_personal_claims in 0060").toBeDefined();
+    expect(picked, "pg_temp.seed_picked_claims in 0060").toBeDefined();
+    const person = sets.filter((s) => s.pairs.principal === "person");
+    const noStore = person.filter((s) => !("store_id" in s.pairs));
+    const withStore = person.filter((s) => "store_id" in s.pairs);
+    // The first Owner's blocks 2 and 3, and one of each for each new Owner.
+    expect(noStore).toHaveLength(3);
+    expect(withStore).toHaveLength(3);
+    for (const s of noStore) expect(s.pairs).toEqual(personal);
+    for (const s of withStore) expect(s.pairs).toEqual(picked);
+  });
+
+  it("row 4 — A-101: every call on a personal session is made by the person its claims name (user_id = p_actor_user_id)", () => {
+    const person = calls.filter((c) => claimsBefore(c.at)?.pairs.principal === "person");
+    expect(person.length).toBeGreaterThan(0);
+    for (const c of person) {
+      expect(arg(c.args, "p_actor_user_id"), `${c.fn} at ${c.at}`).toBe(claimsBefore(c.at)?.exprs.user_id);
+    }
+  });
+
+  it("row 4 — E-01 d43: a personal session's store_id is the Store that same Owner's store_create made", () => {
+    /** Each store_create's actor, and the variable its result's store_id is read into. */
+    const made = calls
+      .filter((c) => c.fn === "store_create")
+      .map((c) => ({
+        actor: arg(c.args, "p_actor_user_id"),
+        store: /(\w+)\s*:=\s*\(\s*v_out\s*->>\s*'store_id'\s*\)\s*::\s*uuid/.exec(code.slice(c.at))?.[1] ?? null,
+      }));
+    expect(made).toHaveLength(3);
+    const withStore = sets.filter((s) => s.pairs.principal === "person" && "store_id" in s.pairs);
+    expect(withStore.length).toBeGreaterThan(0);
+    for (const s of withStore) {
+      expect(made, JSON.stringify(s.exprs)).toContainEqual({ actor: s.exprs.user_id, store: s.exprs.store_id });
+    }
+  });
+
+  it("row 11 — A-165: the new blocks sit inside the single do block, after the refusal", () => {
+    const block = /\bdo\s+\$\$([\s\S]*?)\$\$\s*;/.exec(code);
+    expect(block).not.toBeNull();
+    const start = block?.index ?? -1;
+    const end = start + (block?.[0].length ?? 0);
+    const refusal = refusalBlock(code)?.at ?? Infinity;
+    for (const [fn, literal] of NEW_SHAPES) {
+      const c = callWith(fn, literal);
+      expect(c, `${fn} with '${literal}'`).toBeDefined();
+      expect(c?.at ?? -1).toBeGreaterThan(refusal);
+      expect(c?.at ?? -1).toBeGreaterThan(start);
+      expect(c?.at ?? Infinity).toBeLessThan(end);
     }
   });
 });
