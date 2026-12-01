@@ -53,9 +53,11 @@
 do $$
 declare
   -- A-110 (M1-seed-2, approved 2026-11-30 by sr-talbot): RFC 9562 version-4 form —
-  -- version nibble 4, variant nibble 8 — because every S contract parses
-  -- p_actor_user_id with Zod 4's z.string().uuid(), which refuses a uuid of any
-  -- other version or variant before the call reaches the database. `5eed` keeps it
+  -- version nibble 4, variant nibble 8 — so the id passes the strictest uuid check
+  -- a caller may apply, Zod 4's z.string().uuid() among them, as well as Postgres's
+  -- uuid type. The previous value (version 0, variant 5) was refused by that Zod
+  -- check before an S call reached the database; what the contracts check is
+  -- M1-contracts-4's to set, and this value passes either way. `5eed` keeps it
   -- findable. A hand-picked replacement must keep that shape (0060_seed.test.sql).
   c_sysadmin constant uuid := '00000000-0000-4000-8000-5eed00000001';
   v_out      jsonb;

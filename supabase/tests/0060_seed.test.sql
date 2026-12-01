@@ -26,8 +26,8 @@
 begin;
 select no_plan();
 
--- M1-seed-2 rows 1, 5: an RFC 9562 version-4-form constant, so the contracts'
--- z.string().uuid() accepts it (packages/contracts/src/wrapper.ts sysadminHeader).
+-- M1-seed-2 rows 1, 5: an RFC 9562 version-4-form constant, the shape Zod 4's
+-- z.string().uuid() accepts, so it passes whichever uuid check a contract applies.
 create function pg_temp.sysadmin() returns uuid language sql immutable as $$
   select '00000000-0000-4000-8000-5eed00000001'::uuid
 $$;
@@ -57,13 +57,14 @@ select is((select row(a.auth_user_id, a.name, a.active)::text from public.system
   'A-110 - the fabricated row: a fixed auth_user_id, named Seed System Administrator, active');
 
 -- ── M1-seed-2 row 1: A-110 — the S functions are exercisable through the contracts ──
--- The shape Zod 4's z.string().uuid() accepts: version nibble 1-8, variant nibble 8-b.
--- The seeded row is found by its name, not by pg_temp.sysadmin(), so this fails
--- whatever constant seed.sql holds that a contract would refuse — the guard against
--- a hand-picked memorable id returning. ok(coalesce(…, false)): no row fails.
+-- The shape Zod 4's z.string().uuid() accepts: version nibble 1-8, variant nibble 8-b,
+-- the strictest uuid check a caller may apply. The seeded row is found by its name,
+-- not by pg_temp.sysadmin(), so this fails whatever constant seed.sql holds outside
+-- that shape — the guard against a hand-picked memorable id returning, whatever the
+-- contracts check today. ok(coalesce(…, false)): no row fails.
 select ok(coalesce((select count(*) = 1 and bool_and(a.auth_user_id::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
                       from public.system_administrators a where a.name = 'Seed System Administrator'), false),
-  'A-110 - the seeded System Administrator''s auth_user_id is RFC 9562-shaped (version 1-8, variant 8-b), so the contracts'' uuid() accepts it');
+  'A-110 - the seeded System Administrator''s auth_user_id is RFC 9562-shaped (version 1-8, variant 8-b), the shape Zod 4''s z.string().uuid() accepts');
 select ok(coalesce((select a.auth_user_id = '00000000-0000-4000-8000-5eed00000001'::uuid and a.active
                       from public.system_administrators a where a.name = 'Seed System Administrator'), false),
   'A-110 - the seeded System Administrator row is active and holds 00000000-0000-4000-8000-5eed00000001, the value approved with M1-seed-2');
