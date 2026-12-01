@@ -4,7 +4,7 @@
 **Milestone / track:** M1 / D. *As for M1-seed: the lane hook reads a track only from an `<ID>-<D|U>-M<n>.md` name, so it enforces none for this file. The work is D's tree alone (`supabase/`), and the developer keeps to it.*
 **Status:** In review, 2026-11-30. *Was:* Approved, 2026-11-30; Drafted, 2026-11-30, by the coordinator.
 **Approved by:** sr-talbot, 2026-11-30, as drafted, in session ("Approve both"); recorded by the coordinator. At approval, the recommended value `00000000-0000-4000-8000-5eed00000001` is the one row 1 means. The merge-together and local-reset items stay with their owners.
-**Pull request:** _once opened_
+**Pull request:** [#342](https://github.com/WaxyWaxman/WaxWorks/pull/342)
 **Register rows:** S-01-T2's product column, held by `test.fixme` since [#339](https://github.com/WaxyWaxman/WaxWorks/pull/339). This order alone does not unblock it. The e2e constant is QA's (see Scope), and [M1-contracts-4](M1-contracts-4.md) loosens the check from the other side.
 
 ## Scope
@@ -52,7 +52,13 @@ _Written by the developer. One row per Checklist row, in the same order._
 
 | # | Reviewer | Decision cited | `file:line` | Finding | Severity | Developer |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 1 | architect, qa-reviewer, `/code-review` | A-110; M1-contracts-4 rows 1-2 | `supabase/seed.sql:55-59`; `supabase/tests/0060_seed.test.sql:29-30`, `:59-60`, `:66` | The comments and test 3's name say the shape is needed because every S contract parses with `z.string().uuid()`. M1-contracts-4 (#341, `z.guid()`) makes that false when it merges, and the two PRs can merge in either order. Reword so the text is true either way. Keep the assertion; it holds the approved value to the approved shape | should | |
+| 2 | architect, qa-reviewer, `/code-review` | workflow §1; this order's Scope | `docs/build/orders/M1-seed-2.md:15-27`, `:49` | Scope says QA's `e2e/fixtures/stack.ts:22` change lands in a separate QA pull request. It rides in #342 as its own QA commit (`93fe77f`, written by the coordinator under `/qa`), which is Needs a human's merge-together option, not recorded. Evidence row 5's note says `stack.ts:22` *still hold[s] the old value*, which is false at the head. A human confirms the bundling; the developer corrects row 5's note | should | |
+| 3 | qa-reviewer, `/code-review` | — | `e2e/fixtures/stack.ts:22`; `supabase/seed.sql:60` | Nothing in `test:repo` ties the e2e constant to `c_sysadmin`. If they drift again, the only signal is the e2e setup failing at run time (`e2e/fixtures/auth.setup.ts:65`). No decision requires the tie. A possible `/qa` addition | observation | |
+| 4 | `/code-review` | A-110 | `e2e/S-01/S-01-T2.spec.ts:24-35` | The `fixme` reason string still names the contract's `uuid()` check, and the comment points at `seed.sql:55`, which is now a comment block. QA's change that lifts the `fixme` replaces both | observation | |
+| 5 | qa-reviewer | — | PR #342 | The e2e half is unverified end to end. The reviewer listed S-01-T2 with `playwright test --list`, but did not run the suite or the System Administrator setup step, because `:3000` is held by the shared stack's session. CI job 7 is the first run | observation | |
+| 6 | architect | A-109, A-101, A-165, A-171, A-110, A-87 | `supabase/seed.sql:60` | Pass. The RFC shape adds no hosted-database exposure. The hook depends on the row, not the id's shape. Nothing in the runbook or the migrations keys on the old value. The terminal fixture `…5eed-0000000000a1` is correctly left alone | observation | |
+| 7 | qa-reviewer, `/code-review` | — | `docs/build/orders/M1-seed-2.md:7` | The `Pull request:` line read `_once opened_` while #342 was open | observation | fixed by the coordinator (the header is the coordinator's) |
 
 ## Verdict
 
