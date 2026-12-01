@@ -2,7 +2,7 @@
 
 **Flow:** none. This is a contract fix found by `/qa automate` on S-01-T2 ([#339](https://github.com/WaxyWaxman/WaxWorks/pull/339)).
 **Milestone / track:** M1 / joint. There is no track, because `packages/contracts` is neither D's nor U's (conventions §5). **Both** owners review the pull request (workflow §4: *a change to `packages/contracts`*).
-**Status:** In review, 2026-11-30 — built with `/develop` on `build/m1-contracts-4`. *Was:* Approved, 2026-11-30. *Before that:* Drafted, 2026-11-30, by the coordinator.
+**Status:** Accepted, 2026-12-01, by the coordinator on sr-talbot's instruction in session ("Yes, new PR + accept"). *Was:* In review, 2026-11-30 — built with `/develop` on `build/m1-contracts-4`; Approved, 2026-11-30. *Before that:* Drafted, 2026-11-30, by the coordinator.
 **Approved by:** sr-talbot, 2026-11-30, as drafted, in session ("Approve both"); recorded by the coordinator. At approval, scope is every id field (rows 2 and 3 stand). The `/qa stale` question stays open for `/qa`. Checklist row 3's citation amended 2026-12-01 by sr-talbot (finding 1). **Both** owners still review the pull request that builds it.
 **Pull request:** [#341](https://github.com/WaxyWaxman/WaxWorks/pull/341)
 **Register rows:** S-01-T2's product column, with [M1-seed-2](M1-seed-2.md). Either order alone lets the seeded System Administrator's acts through. Doing both was the human's choice (sr-talbot, 2026-11-30, in session: "Both").
@@ -56,10 +56,25 @@ _Written by the developer. One row per Checklist row, in the same order._
 
 ## Verdict
 
-_Not yet._
+**Accepted, 2026-12-01.** Merged as [#341](https://github.com/WaxyWaxman/WaxWorks/pull/341) (`7da8fe3`, squash, by sr-talbot, 2026-12-01).
+
+| Gate | Read |
+|---|---|
+| Every Checklist row accounted for | `check_coverage.py --order`: *4/4 checklist rows accounted for; 0 error(s)* |
+| Blocking findings | none raised (findings 1-10) |
+| Should findings | 1-3 and 8 fixed. 9 is a human's: see below |
+| Suites green in a reviewer's own run | qa-reviewer re-check at `939c8a7` (finding 10): `test:repo` *Tests 690 passed (690)*; `pnpm -r typecheck`, `pnpm -r lint` clean; both gates exit 0. CI on #341: typecheck, lint, vitest, pgTAP, e2e (job 7), check all `SUCCESS` |
+| `check_docs.py` | *0 error(s), 0 warning(s)* |
+| Deferred rows | none, so no register row or open question to raise |
+
+**Consequence accepted:** GitHub shows **no review** on #341. Workflow §1 and this order's header ask that **both** humans review a contract pull request. sr-talbot merged it. A review by GimpyMatey is not on record. This verdict does not discharge that. It is listed below for the owners.
 
 ### Needs a human
 
 - **Scope.** Every id field (recommended) or the two `p_actor_user_id` fields. See the doubt under Scope. Owner: the approver.
 - **`/qa stale` on merge.** CLAUDE.md says a `packages/contracts` change sends the product column of rows calling the entry to `Stale`. This change only widens what the contracts accept, and no automated row asserts that a non-RFC id is refused. Does a widening-only change still trigger `/qa stale`? If so, that is M-04-T1 and O-01-T1, the two `Automated` rows. Owner: `/qa`, for the human to decide.
-- **Order of merge.** This order and M1-seed-2 are independent. Either may merge first. S-01-T2's `test.fixme` comes out in a QA pull request after both.
+- **Order of merge.** This order and M1-seed-2 are independent. Either may merge first. S-01-T2's `test.fixme` comes out in a QA pull request after both. *Settled: #341 merged first (2026-12-01 15:11 UTC), then #342 (15:44 UTC).*
+- **GimpyMatey's review of the contract change.** Not on #341. A post-merge review on #341, or a note that it was waived, closes it. Owner: GimpyMatey, sr-talbot.
+- **Finding 9: row 3's amendment.** It is attributed to sr-talbot by the coordinator only. sr-talbot's own comment on #341 confirms it. Owner: sr-talbot.
+- **The guard's remaining gaps** (finding 10): plural `_ids`, quoted keys, and a bare `id` field. No contract has any of them today. A possible later tightening. Owner: either owner, if wanted.
+- **S-01-T2's `fixme`.** Both halves of the fix are now on `main`, and CI job 7 passed on #341 and #342 with the `fixme` still in place. The QA change that lifts it is next. Owner: `/qa`.
