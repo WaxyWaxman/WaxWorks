@@ -8,12 +8,12 @@
 // open; verified when given, recorded on a refused PIN's row, and never what
 // the PIN resolves to — the PIN alone decides whom it names.
 import { z } from "zod";
-import { contract, initials, pin, role } from "../wrapper";
+import { contract, initials, pin, role, id } from "../wrapper";
 
 export const ManagerAuthorizePinInput = z.strictObject({
   p_pin: pin,
-  p_terminal_id: z.string().uuid(),
-  p_actor_user_id: z.string().uuid().nullable(),
+  p_terminal_id: id,
+  p_actor_user_id: id.nullable(),
   p_actor_initials: initials.nullable(),
 }).refine((v) => (v.p_actor_user_id === null) === (v.p_actor_initials === null), {
   error: "the staff session's actor and initials are given together, or neither (A-120)",
@@ -21,7 +21,7 @@ export const ManagerAuthorizePinInput = z.strictObject({
 export type ManagerAuthorizePinInput = z.infer<typeof ManagerAuthorizePinInput>;
 
 export const ManagerAuthorizePinOutput = z.object({
-  user_id: z.string().uuid(),
+  user_id: id,
   display_name: z.string(),
   role: role.exclude(["employee"]),
 });

@@ -2,7 +2,7 @@
 
 **Flow:** none. This is a contract fix found by `/qa automate` on S-01-T2 ([#339](https://github.com/WaxyWaxman/WaxWorks/pull/339)).
 **Milestone / track:** M1 / joint. There is no track, because `packages/contracts` is neither D's nor U's (conventions §5). **Both** owners review the pull request (workflow §4: *a change to `packages/contracts`*).
-**Status:** Approved, 2026-11-30. *Was:* Drafted, 2026-11-30, by the coordinator.
+**Status:** In review, 2026-11-30 — built with `/develop` on `build/m1-contracts-4`. *Was:* Approved, 2026-11-30. *Before that:* Drafted, 2026-11-30, by the coordinator.
 **Approved by:** sr-talbot, 2026-11-30, as drafted, in session ("Approve both"); recorded by the coordinator. At approval, scope is every id field (rows 2 and 3 stand). The `/qa stale` question stays open for `/qa`. **Both** owners still review the pull request that builds it.
 **Pull request:** _once opened_
 **Register rows:** S-01-T2's product column, with [M1-seed-2](M1-seed-2.md). Either order alone lets the seeded System Administrator's acts through. Doing both was the human's choice (sr-talbot, 2026-11-30, in session: "Both").
@@ -34,10 +34,10 @@ _Written by the developer. One row per Checklist row, in the same order._
 
 | # | State | Test (name and `file:line`) | Run output | Note |
 |---|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
+| 1 | Done | *A-110 — the seed's System Administrator can act through the S contracts (M1-contracts-4 row 1) › an S wrapper takes an id of any version and variant, and still refuses one that is not an id* at `tests/contracts-m1.test.ts:1611` | Before the change: `× an S wrapper takes an id of any version and variant…` — `AssertionError: promise rejected "ContractError: organization_create: input…" instead of resolving`. After: `✓ … an S wrapper takes an id of any version and variant, and still refuses one that is not an id 3ms` | `organization_create` on the fake with `00000000-0000-0000-5eed-000000000001` resolves; `"not-a-uuid"`, `""`, 35 and 37 characters are each `invalid_input` |
+| 2 | Done | *A-98, A-4 — one id schema, matching Postgres uuid, on every id field (M1-contracts-4 row 2) › no contract uses Zod's uuid(); the shared id schema takes the seeded id and refuses a non-id* at `tests/contracts-m1.test.ts:1622` | Before: `× no contract uses Zod's uuid()…` — `AssertionError: wrapper.ts: expected 'import { z } from "zod";…' not to match /\.uuid\(\)/`. After: `✓ … refuses a non-id 37ms` | `id = z.guid()` exported from `packages/contracts/src/wrapper.ts`, with its comment; all 54 `z.string().uuid()` uses across 23 files now use it; `git grep '.uuid()' -- packages/contracts` returns nothing |
+| 3 | Done | *A-108 — … › an invalid_input error carries a request_id* at `tests/contracts-m1.test.ts:97` (`p_terminal_id: "not-a-uuid"`), unchanged | `✓ … an invalid_input error carries a request_id 5ms`; whole suite `env -u CLAUDECODE -u AI_AGENT -u CLAUDE_CODE_ENTRYPOINT pnpm test`: `Test Files 14 passed (14)`, `Tests 690 passed (690)`; `apps/web`: `Test Files 18 passed (18)`, `Tests 279 passed (279)` | No existing test touched; the only edit to `tests/` is the two new blocks of rows 1 and 2 |
+| 4 | Done | `pnpm -r typecheck`, `pnpm -r lint` | `packages/contracts typecheck: Done`, `tests typecheck: Done`, `e2e typecheck: Done`, `apps/web typecheck: Done`, `packages/db-types typecheck: Done`; lint `Done` for all five | No migration, so no `db-types` change; the inferred type is still `string` |
 
 ## Findings
 

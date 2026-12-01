@@ -6,21 +6,21 @@
 // (M-04 d29); an Employee's email is optional and never invited (M-04 d36).
 // A Manager adds Employees at their own Stores only.
 import { z } from "zod";
-import { contract, initials, managerHeader, pin, role } from "../wrapper";
+import { contract, initials, managerHeader, pin, role, id } from "../wrapper";
 
 export const UserAddInput = managerHeader.extend({
   p_display_name: z.string().trim().min(1),
   p_initials: initials.nullable(),
   p_role: role,
   p_email: z.string().email().nullable(),
-  p_store_ids: z.array(z.string().uuid()),
+  p_store_ids: z.array(id),
   /** The new person's PIN — a Manager's or Owner's who holds a Store (M-04 d35). Never logged (A-93). */
   p_pin: pin.nullable(),
 }).strict();
 export type UserAddInput = z.infer<typeof UserAddInput>;
 
 export const UserAddOutput = z.object({
-  user_id: z.string().uuid(),
+  user_id: id,
   /** True when the Server Action is to send A-91's invite after this commits. */
   invite: z.boolean(),
 });

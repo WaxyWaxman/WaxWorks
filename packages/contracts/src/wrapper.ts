@@ -11,10 +11,18 @@ export const role = z.enum(["employee", "manager", "owner"]);
 /** Initials as typed; the function trims and upper-cases them on write (M-04 d20) and asserts uniqueness. */
 export const initials = z.string().trim().min(1);
 
+/**
+ * An id, as Postgres's `uuid` type accepts it: 8-4-4-4-12 hex, any version and
+ * variant nibbles. Not Zod's `uuid()`, which takes only RFC 9562 versions 1-8
+ * and so refused ids the database holds - the seed's fabricated System
+ * Administrator's among them (M1-contracts-4). The function asserts again (A-4).
+ */
+export const id = z.guid();
+
 // The header every definer function shares (A-103, §6, A-94). Validation here is
 // ergonomics — the function asserts every one of these again (A-4, A-48).
 export const header = z.object({
-  p_actor_user_id: z.string().uuid(),
+  p_actor_user_id: id,
   /**
    * The initials the actor was resolved from on a store session. Null on a
    * personal session, where the actor is the session holder (§6) and may hold
@@ -22,7 +30,7 @@ export const header = z.object({
    */
   p_actor_initials: z.string().min(1).nullable(),
   /** Store session only; null on a personal session (A-94). */
-  p_terminal_id: z.string().uuid().nullable(),
+  p_terminal_id: id.nullable(),
 });
 
 // A-94: p_request_id "correlates, never authorises", and the wrapper mints it —
@@ -56,7 +64,7 @@ export const managerHeader = header.extend({
  * Administrator's Auth user id, and no initials, terminal or PIN (A-113, A-110).
  */
 export const sysadminHeader = z.object({
-  p_actor_user_id: z.string().uuid(),
+  p_actor_user_id: id,
 });
 
 /** The one wrapper shape (A-98): parse in, call, parse out, typed error. */

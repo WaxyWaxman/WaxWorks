@@ -4,14 +4,14 @@
 // their Stores (M-04 d37). Refused where it would leave the Organization with no
 // active Owner (M-04 d26). Never a delete (M-04 d5).
 import { z } from "zod";
-import { contract, managerHeader } from "../wrapper";
+import { contract, managerHeader, id } from "../wrapper";
 
 export const UserDeactivateInput = managerHeader.extend({
-  p_user_id: z.string().uuid(),
+  p_user_id: id,
 }).strict();
 export type UserDeactivateInput = z.infer<typeof UserDeactivateInput>;
 
-export const UserDeactivateOutput = z.object({ user_id: z.string().uuid() });
+export const UserDeactivateOutput = z.object({ user_id: id });
 export type UserDeactivateOutput = z.infer<typeof UserDeactivateOutput>;
 
 export const user_deactivate = contract("user_deactivate", UserDeactivateInput, UserDeactivateOutput);

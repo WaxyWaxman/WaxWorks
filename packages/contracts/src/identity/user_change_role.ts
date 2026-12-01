@@ -8,10 +8,10 @@
 // PIN and refuses one given (M-04 d39); none leaves an Employee or Manager with
 // no Store (M-04 d27).
 import { z } from "zod";
-import { contract, managerHeader, pin, role } from "../wrapper";
+import { contract, managerHeader, pin, role, id } from "../wrapper";
 
 export const UserChangeRoleInput = managerHeader.extend({
-  p_user_id: z.string().uuid(),
+  p_user_id: id,
   p_role: role,
   /** Required on a promotion when the person has none on file (M-04 d33). */
   p_email: z.string().email().nullable(),
@@ -20,7 +20,7 @@ export const UserChangeRoleInput = managerHeader.extend({
 export type UserChangeRoleInput = z.infer<typeof UserChangeRoleInput>;
 
 export const UserChangeRoleOutput = z.object({
-  user_id: z.string().uuid(),
+  user_id: id,
   invite: z.boolean(),
   /** Where the Server Action sends the invite — given, or already on file; null when `invite` is false (A-118). */
   email: z.string().email().nullable(),

@@ -4,16 +4,16 @@
 // refused naming nobody and logged (M-04 d32). Clearing the PIN of someone who
 // holds a Store is refused (M-04 d35). Logged as changed, never as a value.
 import { z } from "zod";
-import { contract, managerHeader, pin } from "../wrapper";
+import { contract, managerHeader, pin, id } from "../wrapper";
 
 export const UserSetPinInput = managerHeader.extend({
-  p_user_id: z.string().uuid(),
+  p_user_id: id,
   /** Null clears it. Never logged, never in a refusal (A-93). */
   p_pin: pin.nullable(),
 }).strict();
 export type UserSetPinInput = z.infer<typeof UserSetPinInput>;
 
-export const UserSetPinOutput = z.object({ user_id: z.string().uuid() });
+export const UserSetPinOutput = z.object({ user_id: id });
 export type UserSetPinOutput = z.infer<typeof UserSetPinOutput>;
 
 export const user_set_pin = contract("user_set_pin", UserSetPinInput, UserSetPinOutput);

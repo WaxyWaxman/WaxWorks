@@ -3,15 +3,15 @@
 // Store is refused; an Owner may hold none (M-04 d27). A Manager unassigns
 // Employees from their own Stores only.
 import { z } from "zod";
-import { contract, managerHeader } from "../wrapper";
+import { contract, managerHeader, id } from "../wrapper";
 
 export const UserUnassignInput = managerHeader.extend({
-  p_user_id: z.string().uuid(),
-  p_store_id: z.string().uuid(),
+  p_user_id: id,
+  p_store_id: id,
 }).strict();
 export type UserUnassignInput = z.infer<typeof UserUnassignInput>;
 
-export const UserUnassignOutput = z.object({ user_id: z.string().uuid() });
+export const UserUnassignOutput = z.object({ user_id: id });
 export type UserUnassignOutput = z.infer<typeof UserUnassignOutput>;
 
 export const user_unassign = contract("user_unassign", UserUnassignInput, UserUnassignOutput);
