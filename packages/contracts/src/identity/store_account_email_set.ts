@@ -8,16 +8,16 @@
 // S-01 d3). Makes no Auth call: the Owner's store_account_reset then creates the
 // account at the corrected address (O-01 d15).
 import { z } from "zod";
-import { contract, sysadminHeader } from "../wrapper";
+import { contract, sysadminHeader, id } from "../wrapper";
 
 export const StoreAccountEmailSetInput = sysadminHeader.extend({
-  p_store_id: z.string().uuid(),
+  p_store_id: id,
   p_store_account_email: z.string().email(),
 }).strict();
 export type StoreAccountEmailSetInput = z.infer<typeof StoreAccountEmailSetInput>;
 
 export const StoreAccountEmailSetOutput = z.object({
-  store_id: z.string().uuid(),
+  store_id: id,
   store_account_email: z.string().email(),
 });
 export type StoreAccountEmailSetOutput = z.infer<typeof StoreAccountEmailSetOutput>;

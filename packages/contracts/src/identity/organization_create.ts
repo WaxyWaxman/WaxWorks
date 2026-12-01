@@ -3,7 +3,7 @@
 // initials, no Store — and appends organizations.log with the System
 // Administrator's identity. The invite is A-91's, after it commits.
 import { z } from "zod";
-import { contract, sysadminHeader } from "../wrapper";
+import { contract, sysadminHeader, id } from "../wrapper";
 
 export const OrganizationCreateInput = sysadminHeader.extend({
   p_name: z.string().trim().min(1),
@@ -13,8 +13,8 @@ export const OrganizationCreateInput = sysadminHeader.extend({
 export type OrganizationCreateInput = z.infer<typeof OrganizationCreateInput>;
 
 export const OrganizationCreateOutput = z.object({
-  org_id: z.string().uuid(),
-  owner_user_id: z.string().uuid(),
+  org_id: id,
+  owner_user_id: id,
 });
 export type OrganizationCreateOutput = z.infer<typeof OrganizationCreateOutput>;
 

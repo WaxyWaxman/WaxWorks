@@ -5,17 +5,17 @@
 // p_store_id null changes nothing and reports — an Owner whose Organization
 // has no Store has nothing to pick (E-01 d36).
 import { z } from "zod";
-import { contract, header } from "../wrapper";
+import { contract, header, id } from "../wrapper";
 
 export const SessionSelectStoreInput = header.extend({
-  p_store_id: z.string().uuid().nullable(),
+  p_store_id: id.nullable(),
 }).strict();
 export type SessionSelectStoreInput = z.infer<typeof SessionSelectStoreInput>;
 
 export const SessionSelectStoreOutput = z.object({
-  selected_store_id: z.string().uuid().nullable(),
+  selected_store_id: id.nullable(),
   /** The Stores this person may pick: an Owner any active Store, anyone else their own (E-01 d27). */
-  stores: z.array(z.object({ store_id: z.string().uuid(), trading_name: z.string() })),
+  stores: z.array(z.object({ store_id: id, trading_name: z.string() })),
 });
 export type SessionSelectStoreOutput = z.infer<typeof SessionSelectStoreOutput>;
 

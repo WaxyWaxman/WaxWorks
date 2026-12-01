@@ -7,20 +7,20 @@
 // by the accept page's Server Action. It asserts the users row's Auth user IS
 // p_auth_user_id, sets passkey_enrolled_at where null, and logs the enrolment.
 import { z } from "zod";
-import { contract } from "../wrapper";
+import { contract, id } from "../wrapper";
 
 const kind = z.enum(["user", "store", "passkey"]);
 
 export const AuthUserLinkInput = z.strictObject({
   p_kind: kind,
-  p_row_id: z.string().uuid(),
-  p_auth_user_id: z.string().uuid(),
+  p_row_id: id,
+  p_auth_user_id: id,
 });
 export type AuthUserLinkInput = z.infer<typeof AuthUserLinkInput>;
 
 export const AuthUserLinkOutput = z.object({
   kind,
-  row_id: z.string().uuid(),
+  row_id: id,
 });
 export type AuthUserLinkOutput = z.infer<typeof AuthUserLinkOutput>;
 

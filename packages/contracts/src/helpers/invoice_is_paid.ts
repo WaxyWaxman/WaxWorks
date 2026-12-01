@@ -3,10 +3,10 @@
 // M0 skeleton (A-99): signature and a stub that throws not_implemented. The
 // schemas' bodies and the fake's behaviour are the milestone's contract PR.
 import { z } from "zod";
-import { stub } from "../wrapper";
+import { stub, id } from "../wrapper";
 
 export const InvoiceIsPaidInput = z.object({
-  invoice_id: z.string().uuid(),
+  invoice_id: id,
 });
 export type InvoiceIsPaidInput = z.infer<typeof InvoiceIsPaidInput>;
 

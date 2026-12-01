@@ -9,15 +9,15 @@
 // replacement may not carry the replaced Owner's email (S-01 d15) — a check on
 // stored data, so the function's and the fake's, not the wrapper's.
 import { z } from "zod";
-import { contract, sysadminHeader } from "../wrapper";
+import { contract, sysadminHeader, id } from "../wrapper";
 
 export const OwnerRecoverInput = sysadminHeader.extend({
-  p_org_id: z.string().uuid(),
-  p_user_id: z.string().uuid().nullable(),
+  p_org_id: id,
+  p_user_id: id.nullable(),
   p_owner_name: z.string().trim().min(1).nullable(),
   p_owner_email: z.string().email().nullable(),
   /** The active, unreachable Owner to replace (A-146); null for the plain recovery. */
-  p_replace_user_id: z.string().uuid().nullable(),
+  p_replace_user_id: id.nullable(),
 }).strict().refine(
   // Conventions §5 (2026-11-08): a person to reactivate comes with no name and no
   // email — a stray one beside p_user_id is refused, not ignored — and a new Owner
@@ -33,7 +33,7 @@ export const OwnerRecoverInput = sysadminHeader.extend({
 export type OwnerRecoverInput = z.infer<typeof OwnerRecoverInput>;
 
 export const OwnerRecoverOutput = z.object({
-  user_id: z.string().uuid(),
+  user_id: id,
   /** True for a new Owner, or a reactivated one who never enrolled a passkey (A-117). */
   invite: z.boolean(),
   /** Where the Server Action sends the invite; null when `invite` is false (A-118). */

@@ -1602,3 +1602,37 @@ describe("E-01 d40 — an Owner's pick stands when they are unassigned from it; 
     await expect(c.session_select_store(w.owner, { ...asMe, p_store_id: null })).resolves.toMatchObject({ selected_store_id: w.A.store_id });
   });
 });
+
+// M1-contracts-4: the contracts check an id the way Postgres's uuid type does.
+// The seed's fabricated System Administrator id is a valid Postgres uuid whose
+// version and variant nibbles are not RFC 9562's, and Zod's uuid() refused it.
+const SEEDED_OLD = "00000000-0000-0000-5eed-000000000001";
+
+describe("A-110 — the seed's System Administrator can act through the S contracts (M1-contracts-4 row 1)", () => {
+  it("an S wrapper takes an id of any version and variant, and still refuses one that is not an id", async () => {
+    const root = createFakeClient({ session: { ...sysadminSession, auth_uid: SEEDED_OLD }, sysadmins: [{ auth_user_id: SEEDED_OLD, name: "Seed System Administrator" }] });
+    await expect(c.organization_create(root, { p_actor_user_id: SEEDED_OLD, p_name: "Seeded", p_owner_name: "S. Owner", p_owner_email: "so@example.test" }))
+      .resolves.toMatchObject({ org_id: expect.any(String) });
+    for (const bad of ["not-a-uuid", "", SEEDED_OLD.slice(1), SEEDED_OLD + "1"]) {
+      expect((await failed(c.organization_create(root, { p_actor_user_id: bad, p_name: "X", p_owner_name: "Y", p_owner_email: "y@example.test" }))).code).toBe("invalid_input");
+    }
+  });
+});
+
+describe("A-98, A-4 — one id schema, matching Postgres uuid, on every id field (M1-contracts-4 row 2)", () => {
+  it("no contract uses Zod's uuid() in any form, no id field is typed with raw zod; the shared id schema takes the seeded id and refuses a non-id", async () => {
+    const { readdirSync } = await import("node:fs");
+    const src = join(__dirname, "../packages/contracts/src");
+    const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts"));
+    expect(files.length).toBeGreaterThan(10);
+    for (const f of files) {
+      const text = readFileSync(join(src, f), "utf8");
+      // uuid(), uuid({ ... }), uuidv4(), uuidv7(): every form brings back the version check.
+      expect(text, f).not.toMatch(/\.uuid(v\d)?\(/);
+      // An id-named field takes the one shared schema, never its own z.string() (row 2).
+      expect(text, f).not.toMatch(/\b\w+_id\??:\s*z\./);
+    }
+    expect(c.id.safeParse(SEEDED_OLD).success).toBe(true);
+    expect(c.id.safeParse("not-a-uuid").success).toBe(false);
+  });
+});

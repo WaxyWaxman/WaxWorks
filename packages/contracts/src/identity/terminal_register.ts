@@ -5,7 +5,7 @@
 // authz.store_id() exactly as actor_resolve does; the registration is logged
 // against that person. Store session only.
 import { z } from "zod";
-import { contract, initials } from "../wrapper";
+import { contract, initials, id } from "../wrapper";
 
 export const TerminalRegisterInput = z.strictObject({
   p_actor_initials: initials,
@@ -15,9 +15,9 @@ export const TerminalRegisterInput = z.strictObject({
 export type TerminalRegisterInput = z.infer<typeof TerminalRegisterInput>;
 
 export const TerminalRegisterOutput = z.object({
-  terminal_id: z.string().uuid(),
+  terminal_id: id,
   /** Who stood at it (A-113). */
-  registered_by_user_id: z.string().uuid(),
+  registered_by_user_id: id,
 });
 export type TerminalRegisterOutput = z.infer<typeof TerminalRegisterOutput>;
 
