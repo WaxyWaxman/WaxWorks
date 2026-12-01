@@ -42,6 +42,10 @@
 --
 -- The seeded values (one Organization, its Owner, one Store, one Manager, one
 -- Employee) were approved 2026-11-28 by sr-talbot with docs/build/orders/M1-seed.md.
+-- A-173 (3) adds the shapes end-to-end specs only read — a second Owner who creates
+-- a second Store in that Organization and adds its Manager, and a second
+-- Organization with its own Owner, Store and Manager — approved 2026-12-01 by
+-- sr-talbot with docs/build/orders/M1-seed-3.md (blocks 4 to 8).
 -- Every address is under `.test`, a reserved top-level domain, so none can
 -- receive mail. §7's taxonomy, tax types, cells, Sections, genres and gift-card
 -- entry are M2's (A-53, A-112) and are not seeded here.
@@ -65,6 +69,12 @@ declare
   v_owner_id uuid;
   v_store_id uuid;
   v_manager  uuid;
+  -- A-173 (3), M1-seed-3: the second Store's Owner and Store, and the second Organization's.
+  v_owner2_id        uuid;
+  v_annex_id         uuid;
+  v_other_org_id     uuid;
+  v_other_owner_id   uuid;
+  v_other_store_id   uuid;
 begin
   -- A-165, A-101: the refusal, first — before the pepper, the fabricated row or any
   -- call. Any one of the three means this is not a freshly reset database.
@@ -178,6 +188,116 @@ begin
     p_pin            => '1234');
   if v_out ? 'code' then
     raise exception 'seed: user_set_pin (Dev Manager) refused: %', v_out;
+  end if;
+
+  -- ══ A-173 (3): the read-only multi-Store and multi-Organization shapes ══════
+  -- Approved 2026-12-01 by sr-talbot with docs/build/orders/M1-seed-3.md: a second
+  -- Store in WaxWorks Dev, created by a second Owner, and a second Organization with
+  -- its own Owner, Manager and Store. Each new Owner holds no Store, initials or PIN,
+  -- as the first does (M-04 d34); each new Manager holds one Store, initials and a
+  -- PIN distinct from every other seeded PIN (M-04 d35, A-119). A spec that consumes
+  -- a principal or moves a pick makes its own Organization through the product instead.
+
+  -- Still block 3's claims — Dev Owner on a personal session, Seed Records picked.
+  -- M-04 d30, d34: the second Owner, added by an Owner, holding no Store, so no
+  -- initials and no PIN. Invited (M-04 d29); the invite's Auth half is not sent (A-101).
+  v_out := app.user_add(
+    p_actor_user_id  => v_owner_id,
+    p_actor_initials => null,
+    p_request_id     => gen_random_uuid(),
+    p_display_name   => 'Dev Owner Two',
+    p_role           => 'owner',
+    p_email          => 'owner2@seed.waxworks.test');
+  if v_out ? 'code' then
+    raise exception 'seed: user_add (Dev Owner Two) refused: %', v_out;
+  end if;
+  v_owner2_id := (v_out ->> 'user_id')::uuid;
+
+  -- ── Block 4 — O-01 d2, E-01 d36, d43: the second Store, on the second Owner's personal session ──
+  -- The personal-session shape with no Store picked, for Dev Owner Two. No `sub`, by
+  -- design: the seeded Owner has no Auth user (A-101's Auth half). Created on their
+  -- own session, so the pick store_create moves is theirs: Dev Owner's stays Seed
+  -- Records, because A-170's setup signs Dev Owner in as a shared principal.
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'authenticated', 'principal', 'person', 'org_id', v_org_id, 'user_id', v_owner2_id)::text, false);
+  v_out := app.store_create(
+    p_actor_user_id       => v_owner2_id,
+    p_actor_initials      => null,
+    p_request_id          => gen_random_uuid(),
+    p_trading_name        => 'Seed Records Annex',
+    p_store_account_email => 'store2@seed.waxworks.test');
+  if v_out ? 'code' then
+    raise exception 'seed: store_create (Seed Records Annex) refused: %', v_out;
+  end if;
+  v_annex_id := (v_out ->> 'store_id')::uuid;
+
+  -- ── Block 5 — M-04 d27, d34, d35: the second Manager, at the second Store only ──
+  -- Dev Owner Two's personal session with the Store they just created picked (E-01
+  -- d43). Still no `sub`, by design: the seeded Owner has no Auth user (A-101).
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'authenticated', 'principal', 'person', 'org_id', v_org_id, 'user_id', v_owner2_id,
+                       'store_id', v_annex_id)::text, false);
+  v_out := app.user_add(
+    p_actor_user_id  => v_owner2_id,
+    p_actor_initials => null,
+    p_request_id     => gen_random_uuid(),
+    p_display_name   => 'Dev Manager Two',
+    p_initials       => 'DT',
+    p_role           => 'manager',
+    p_email          => 'manager2@seed.waxworks.test',
+    p_store_ids      => array[v_annex_id],
+    p_pin            => '2345');
+  if v_out ? 'code' then
+    raise exception 'seed: user_add (Dev Manager Two) refused: %', v_out;
+  end if;
+
+  -- ── Block 6 — A-145, S-01 d5: the second Organization and its Owner ───────
+  -- Block 1's sysadmin claims again, for the same fabricated System Administrator.
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'sysadmin', 'sub', c_sysadmin, 'principal', 'sysadmin')::text, false);
+  v_out := app.organization_create(
+    p_actor_user_id => c_sysadmin,
+    p_request_id    => gen_random_uuid(),
+    p_name          => 'WaxWorks Other',
+    p_owner_name    => 'Other Owner',
+    p_owner_email   => 'owner@other.waxworks.test');
+  v_other_org_id := (v_out ->> 'org_id')::uuid;
+  v_other_owner_id := (v_out ->> 'owner_user_id')::uuid;
+
+  -- ── Block 7 — O-01 d2, E-01 d36: its Store, on its Owner's personal session ──
+  -- The personal-session shape with no Store picked, for Other Owner. No `sub`, by
+  -- design: the seeded Owner has no Auth user (A-101's Auth half).
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'authenticated', 'principal', 'person', 'org_id', v_other_org_id, 'user_id', v_other_owner_id)::text, false);
+  v_out := app.store_create(
+    p_actor_user_id       => v_other_owner_id,
+    p_actor_initials      => null,
+    p_request_id          => gen_random_uuid(),
+    p_trading_name        => 'Other Records',
+    p_store_account_email => 'store@other.waxworks.test');
+  if v_out ? 'code' then
+    raise exception 'seed: store_create (Other Records) refused: %', v_out;
+  end if;
+  v_other_store_id := (v_out ->> 'store_id')::uuid;
+
+  -- ── Block 8 — M-04 d27, d34, d35: its Manager ──────────────────────────────
+  -- Other Owner's personal session with Other Records picked (E-01 d43). Still no
+  -- `sub`, by design: the seeded Owner has no Auth user (A-101).
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'authenticated', 'principal', 'person', 'org_id', v_other_org_id, 'user_id', v_other_owner_id,
+                       'store_id', v_other_store_id)::text, false);
+  v_out := app.user_add(
+    p_actor_user_id  => v_other_owner_id,
+    p_actor_initials => null,
+    p_request_id     => gen_random_uuid(),
+    p_display_name   => 'Other Manager',
+    p_initials       => 'OM',
+    p_role           => 'manager',
+    p_email          => 'manager@other.waxworks.test',
+    p_store_ids      => array[v_other_store_id],
+    p_pin            => '3456');
+  if v_out ? 'code' then
+    raise exception 'seed: user_add (Other Manager) refused: %', v_out;
   end if;
 end
 $$;
