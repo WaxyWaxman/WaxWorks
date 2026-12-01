@@ -6,17 +6,19 @@ The one exception is A-170's global setup: it does the seed's Auth half through
 A-91's admin calls and `auth_user_link` on the local stack, and may read seeded
 rows through the local CLI. Its one write is A-171's: the fabricated System
 Administrator's `enrolment_open_until`, as `postgres`, on the local stack only.
-No row's spec exists yet; `/qa automate` writes the first.
 
 ## What is here
 
 | File | What it does |
 |---|---|
 | `auth.setup.ts` | A-170's setup, run by the `setup` project that `chromium` depends on. Signs in the seeded store account, Owner, Manager and System Administrator through the product's own pages, and saves each session |
-| `stack.ts` | The guard, the reads as `postgres`, and A-171's one write (`openSysadminWindow`) |
+| `stack.ts` | The guard, the reads as `postgres`, and A-171's one write (`openSysadminWindow`). The guard also holds the mail container's URL, from `supabase status`, to loopback |
 | `auth-admin.ts` | The Auth half: Auth's admin create, `generate_link` (an invite, not mailed), and `app.auth_user_link` under the local secret key |
 | `passkey.ts` | Chromium's virtual authenticator over CDP (A-126's technique), with credential export and import |
 | `principals.ts` | The principals, `e2e/.auth/` paths, and `signedInAs(...)` for specs |
+| `mail.ts` | The local mail container, read with GET only (A-170): the message delivered to a run-tagged address, and an invite's one accept link, refused unless it is `/auth/confirm` on the WebAuthn origin. Nothing is deleted: the stack is shared |
+| `invite.ts` | `acceptInvite`: an invite link opened in a fresh context with the virtual authenticator, a passkey created, the person signed in. `runTag` and `taggedEmail` for per-run names and addresses. The first pieces of A-173 (3)'s worker-scoped Organization |
+| `till.ts` | The seeded Store's counter: naming a fresh browser's terminal (E-01 d2), the PIN pad, and the seeded Manager's PIN. Type the correct PIN only — a wrong one counts toward the Store's throttle (E-01 d31) |
 
 ## What the setup does
 
@@ -77,6 +79,21 @@ test.use(signedInAs("owner"));
 Do not use shared state in a spec that ends or changes a session: a store
 account reset, a deactivation or demotion, or a Store pick. Such a spec makes
 its own principal through the product (A-170 consequence 4).
+
+A spec that writes the seeded Organization (an Add, a terminal) carries a run
+tag (`runTag()`) in every name and address it makes: the local stack is never
+reset, so earlier runs' rows are still there.
+
+## Reading mail
+
+```ts
+import { guard } from "../fixtures/stack";
+import { inviteLink } from "../fixtures/mail";
+import { acceptInvite } from "../fixtures/invite";
+
+const link = await inviteLink(guard(), ownerEmail);   // the product's own send
+const { context, page } = await acceptInvite(browser, link);
+```
 
 ## Running it locally
 

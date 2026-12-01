@@ -21,14 +21,21 @@ describe("A-85 — the end-to-end suite is a top-level e2e/ directory, outside b
     expect(existsSync(join(root, "e2e/fixtures"))).toBe(true);
   });
 
-  it("it lives outside both apps and no spec exists at M0 — specs are QA's (/qa automate)", () => {
+  // From /qa automate's first rows (2026-11-30) specs exist; each is one register
+  // row, under its flow's directory, named for the row (A-85).
+  it("it lives outside both apps, and every spec is one register row under its flow — specs are QA's (/qa automate)", () => {
     expect(existsSync(join(root, "apps/web/e2e"))).toBe(false);
     expect(existsSync(join(root, "apps/web/playwright.config.ts"))).toBe(false);
     const specs = execSync("git ls-files -z --cached --others --exclude-standard -- e2e", { cwd: root })
       .toString()
       .split("\0")
       .filter((f) => /\.spec\.ts$/.test(f));
-    expect(specs).toEqual([]);
+    const register = read("docs/qa/e2e-register.md");
+    for (const f of specs) {
+      const m = /^e2e\/([EMOS]-\d{2})\/(\1-T\d+)\.spec\.ts$/.exec(f);
+      expect(m, `${f} is e2e/<FLOW>/<FLOW>-T<n>.spec.ts`).not.toBeNull();
+      expect(register, `${f}'s row ${m![2]} is in the register`).toMatch(new RegExp(`^\\| ${m![2]} \\|`, "m"));
+    }
   });
 
   it("the root test script excludes e2e; the suite runs as CI's seventh job (A-97, A-170)", () => {
