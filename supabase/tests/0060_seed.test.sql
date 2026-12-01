@@ -21,12 +21,15 @@
 --   A-101, A-87   - block 1's sysadmin claims are what the access-token hook issues.
 --
 -- The seeded values are the order's, approved 2026-11-28 by sr-talbot under its
--- Needs a human.
+-- Needs a human. The fabricated System Administrator's id is M1-seed-2's
+-- (docs/build/orders/M1-seed-2.md), approved 2026-11-30 by sr-talbot.
 begin;
 select no_plan();
 
+-- M1-seed-2 rows 1, 5: an RFC 9562 version-4-form constant, so the contracts'
+-- z.string().uuid() accepts it (packages/contracts/src/wrapper.ts sysadminHeader).
 create function pg_temp.sysadmin() returns uuid language sql immutable as $$
-  select '00000000-0000-0000-5eed-000000000001'::uuid
+  select '00000000-0000-4000-8000-5eed00000001'::uuid
 $$;
 -- Row 19: the seed's Organization is the one its creation entry says the fabricated
 -- System Administrator created, not whichever is named WaxWorks Dev.
@@ -52,6 +55,18 @@ select is((select row(a.auth_user_id, a.name, a.active)::text from public.system
             where a.auth_user_id = pg_temp.sysadmin()),
   row(pg_temp.sysadmin(), 'Seed System Administrator', true)::text,
   'A-110 - the fabricated row: a fixed auth_user_id, named Seed System Administrator, active');
+
+-- ── M1-seed-2 row 1: A-110 — the S functions are exercisable through the contracts ──
+-- The shape Zod 4's z.string().uuid() accepts: version nibble 1-8, variant nibble 8-b.
+-- The seeded row is found by its name, not by pg_temp.sysadmin(), so this fails
+-- whatever constant seed.sql holds that a contract would refuse — the guard against
+-- a hand-picked memorable id returning. ok(coalesce(…, false)): no row fails.
+select ok(coalesce((select count(*) = 1 and bool_and(a.auth_user_id::text ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
+                      from public.system_administrators a where a.name = 'Seed System Administrator'), false),
+  'A-110 - the seeded System Administrator''s auth_user_id is RFC 9562-shaped (version 1-8, variant 8-b), so the contracts'' uuid() accepts it');
+select ok(coalesce((select a.auth_user_id = '00000000-0000-4000-8000-5eed00000001'::uuid and a.active
+                      from public.system_administrators a where a.name = 'Seed System Administrator'), false),
+  'A-110 - the seeded System Administrator row is active and holds 00000000-0000-4000-8000-5eed00000001, the value approved with M1-seed-2');
 
 -- ── M1-e2e-sign-in row 7: A-171 — the seed writes no enrolment window ──────
 -- The fabricated row stays as A-110 and A-145 made it. A-170's setup opens the

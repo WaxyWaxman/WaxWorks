@@ -52,7 +52,12 @@
 -- separate statement.
 do $$
 declare
-  c_sysadmin constant uuid := '00000000-0000-0000-5eed-000000000001';
+  -- A-110 (M1-seed-2, approved 2026-11-30 by sr-talbot): RFC 9562 version-4 form —
+  -- version nibble 4, variant nibble 8 — because every S contract parses
+  -- p_actor_user_id with Zod 4's z.string().uuid(), which refuses a uuid of any
+  -- other version or variant before the call reaches the database. `5eed` keeps it
+  -- findable. A hand-picked replacement must keep that shape (0060_seed.test.sql).
+  c_sysadmin constant uuid := '00000000-0000-4000-8000-5eed00000001';
   v_out      jsonb;
   v_org_id   uuid;
   v_owner_id uuid;
