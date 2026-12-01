@@ -29,6 +29,9 @@ test.use(signedInAs("sysadmin"));
 // act of the seeded System Administrator answers `invalid_input` ("Check the
 // fields"). The mail, invite and passkey steps below have not yet run against
 // a live stack. Lift the fixme when the id or the contract is fixed.
+// 2026-11-30: both are being fixed — M1-seed-2 (the seed's id is now
+// RFC-form) and M1-contracts-4 (#341, z.guid()). The fixme comes out in a
+// QA change once this spec has passed against a live stack.
 test.fixme(true, "the seeded System Administrator id fails the contract's uuid() check — see the comment above");
 
 test("Onboarding creates an Organization and invites its first Owner", async ({ page, browser }) => {
