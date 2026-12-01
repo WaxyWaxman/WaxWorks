@@ -62,7 +62,7 @@ already places them; a file that fits nowhere is a question for `/architecture`.
 | `packages/contracts/` | schemas and typed function wrappers — the interface (§7) | **neither** — a contract pull request both humans review |
 | `packages/db-types/` | generated from the database (§7) | D |
 | `supabase/migrations/` | numbered SQL (§7) | D |
-| `supabase/seed.sql` | one Organization, its Owner, one Store with the configuration rows `store_create` writes, one Manager and one Employee (§7 lists the contents; the M1 seed order the values) | D |
+| `supabase/seed.sql` | two Organizations (A-145, A-173): WaxWorks Dev with two Owners, two Stores, two Managers and one Employee, and WaxWorks Other with its Owner, one Store and one Manager. Each Store holds the configuration rows `store_create` writes. §7 lists the contents; the M1 seed orders ([M1-seed](orders/M1-seed.md), [M1-seed-3](orders/M1-seed-3.md)) give the values | D |
 | `supabase/tests/` | pgTAP | D |
 | `e2e/` | the end-to-end suite, own `package.json` (A-85) | QA |
 | `tests/` | repository-level checks — the work-order rows no other member owns. A workspace member so that per-member typecheck and lint reach it; **no `test` script**, because the suites run once from the root (A-102, amended 2026-09-21) | whoever writes the row's evidence |

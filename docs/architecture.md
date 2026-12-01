@@ -598,13 +598,14 @@ supabase/
   config.toml             [api].schemas exposes public and app (A-105); enable_signup = false (A-91)
   migrations/             numbered SQL; a function migration opens `set role waxworks_app` (A-104);
                           functions in app, tables in public (A-105)
-  seed.sql                one Organization, one Store with its store account, one
-                          Owner (invited), its home currency, tax types / product tax
-                          codes / tax groups / cells, Sections and genres, tender
-                          types including `rounding`, the gift-card and freight
-                          Sections and the system-owned gift-card catalog entry,
-                          currencies, store settings, Users with their Store
-                          assignments and — for Managers — PINs
+  seed.sql                the fabricated PIN pepper (A-115) and System Administrator
+                          (A-110); two Organizations (A-145, A-173), each with its
+                          invited Owners, Stores and store accounts, and Users with
+                          their Store assignments and, for Managers, PINs; each Store
+                          with the configuration rows store_create writes (A-112).
+                          The taxonomy, cells, Sections, genres and the gift-card
+                          entry are M2's, not seeded (A-53, A-112). Values: the M1
+                          seed orders. Amended by A-173, 2026-12-01 (§9)
   tests/                  pgTAP
 e2e/                      the end-to-end suite (A-85) — its own package.json and
                           browser install; drives whatever PLAYWRIGHT_BASE_URL
@@ -970,7 +971,7 @@ Each of these has been appended to the document it affects.
 | [architecture](architecture.md) A-170 (3), A-110; [conventions](build/conventions.md) §3.1; `.claude/skills/qa/SKILL.md` §`/qa automate`; `e2e/fixtures/README.md` | The seed writes no enrolment window; A-170's setup opens the fabricated System Administrator's window on the local stack by one `update` as `postgres`, the only table write `e2e/` makes (A-171) |
 | [architecture](architecture.md) A-85, A-97, A-100, A-170; [conventions](build/conventions.md) §1, §2.1 | Job 7 runs on every pull request and is not required; job 6 starts the mail container; the `setup` project records no trace; the setup requires `PLAYWRIGHT_BASE_URL` = `localhost:3000`; `e2e/playwright.config.ts` passes the local key to `apps/web`; the System Administrator's address, the one-hour window, identity by seeded address, and the refusal of a linked principal with nothing saved (A-172) |
 
-| [architecture](architecture.md) A-101, A-170; `tests/e2e-guard.test.ts`; `.claude/skills/qa/SKILL.md` §`/qa automate` | A spec asserts a record as the acting principal through PostgREST (GET, fixed tables), or a whole-database negative by a templated `postgres` read in `stack.ts`; clock-driven expiries are asserted in pgTAP or `tests/auth`, not end to end; the seed gains a second Organization and Store with their own Owners and Managers; a spec that consumes a principal or closes a line makes a worker-scoped Organization through the product (A-173) |
+| [architecture](architecture.md) A-101, A-170, §7 (`seed.sql`'s contents, recorded 2026-12-01 at M1-seed-3's review); [build/conventions.md](build/conventions.md) §2 (`supabase/seed.sql`'s row, the same day); `tests/e2e-guard.test.ts`; `.claude/skills/qa/SKILL.md` §`/qa automate` | A spec asserts a record as the acting principal through PostgREST (GET, fixed tables), or a whole-database negative by a templated `postgres` read in `stack.ts`; clock-driven expiries are asserted in pgTAP or `tests/auth`, not end to end; the seed gains a second Organization and Store with their own Owners and Managers; a spec that consumes a principal or closes a line makes a worker-scoped Organization through the product (A-173) |
 ---
 
 ## 10. Risks
