@@ -8,8 +8,35 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SavedCredential } from "./passkey";
 
-export const PRINCIPALS = ["store", "owner", "manager", "sysadmin"] as const;
+export const PRINCIPALS = [
+  "store",
+  "owner",
+  "manager",
+  "sysadmin",
+  // A-173 (3), M1-seed-3: the read-only multi-Store and multi-Organization shapes.
+  "store2",
+  "owner2",
+  "manager2",
+  "otherStore",
+  "otherOwner",
+  "otherManager",
+] as const;
 export type Principal = (typeof PRINCIPALS)[number];
+
+/** How a principal signs in and what its session carries. */
+export type Kind = "store" | "owner" | "manager" | "sysadmin";
+export const KIND: Record<Principal, Kind> = {
+  store: "store",
+  owner: "owner",
+  manager: "manager",
+  sysadmin: "sysadmin",
+  store2: "store",
+  owner2: "owner",
+  manager2: "manager",
+  otherStore: "store",
+  otherOwner: "owner",
+  otherManager: "manager",
+};
 
 /** e2e/.auth/ — git-ignored (A-170). Storage state, the passkey credentials and the store password. */
 export const AUTH_DIR = join(__dirname, "..", ".auth");

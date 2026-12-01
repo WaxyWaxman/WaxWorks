@@ -11,11 +11,11 @@ Administrator's `enrolment_open_until`, as `postgres`, on the local stack only.
 
 | File | What it does |
 |---|---|
-| `auth.setup.ts` | A-170's setup, run by the `setup` project that `chromium` depends on. Signs in the seeded store account, Owner, Manager and System Administrator through the product's own pages, and saves each session |
-| `stack.ts` | The guard, the reads as `postgres`, and A-171's one write (`openSysadminWindow`). The guard also holds the mail container's URL, from `supabase status`, to loopback |
+| `auth.setup.ts` | A-170's setup, run by the `setup` project that `chromium` depends on. Signs in the seeded principals through the product's own pages and saves each session: the store account, Owner, Manager and System Administrator, and (A-173 (3), M1-seed-3) Seed Records Annex's store account, Dev Owner Two, Dev Manager Two, and WaxWorks Other's store account, Owner and Manager. It also checks that `seededIds` finds every seeded Organization and Store |
+| `stack.ts` | The guard, the reads as `postgres`, and A-171's one write (`openSysadminWindow`). `seededIds` reads the seeded Organizations' and Stores' ids by name (A-173 (3)), so no spec carries a literal id. The guard also holds the mail container's URL, from `supabase status`, to loopback |
 | `auth-admin.ts` | The Auth half: Auth's admin create, `generate_link` (an invite, not mailed), and `app.auth_user_link` under the local secret key |
 | `passkey.ts` | Chromium's virtual authenticator over CDP (A-126's technique), with credential export and import |
-| `principals.ts` | The principals, `e2e/.auth/` paths, and `signedInAs(...)` for specs |
+| `principals.ts` | The principals, each one's `KIND` (store, owner, manager, sysadmin), `e2e/.auth/` paths, and `signedInAs(...)` for specs. A seeded principal is only read: a spec that changes a principal or a Store makes its own in a worker-scoped Organization (A-173 (3)) |
 | `mail.ts` | The local mail container, read with GET only (A-170): the message delivered to a run-tagged address, and an invite's one accept link, refused unless it is `/auth/confirm` on the WebAuthn origin. Nothing is deleted: the stack is shared |
 | `invite.ts` | `acceptInvite`: an invite link opened in a fresh context with the virtual authenticator, a passkey created, the person signed in. `runTag` and `taggedEmail` for per-run names and addresses. The first pieces of A-173 (3)'s worker-scoped Organization |
 | `till.ts` | The seeded Store's counter: naming a fresh browser's terminal (E-01 d2), the PIN pad, and the seeded Manager's PIN. Type the correct PIN only — a wrong one counts toward the Store's throttle (E-01 d31) |
