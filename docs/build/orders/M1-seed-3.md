@@ -2,7 +2,7 @@
 
 **Flow:** none. The seed serves every M1 flow and belongs to none ([architecture](../../architecture.md) A-101, A-145), as for [M1-seed](M1-seed.md) and [M1-seed-2](M1-seed-2.md). Its rows cite A-n decisions and the flow decisions of the functions it calls.
 **Milestone / track:** M1 / D. *As for M1-seed: the lane hook reads a track only from an `<ID>-<D|U>-M<n>.md` name, so it enforces none for this file. The work is D's tree alone (`supabase/`, and `tests/auth/` where a fixture stands beside the seed), and the developer keeps to it.*
-**Status:** In review, 2026-12-01, set by the developer. *Was:* Approved, 2026-12-01; Drafted, 2026-12-01, by the coordinator.
+**Status:** Accepted, 2026-12-01, by the coordinator on sr-talbot's instruction in session ("Yes, docs PR", then "Both merged"). *Was:* In review, 2026-12-01, set by the developer; Approved, 2026-12-01; Drafted, 2026-12-01, by the coordinator.
 **Approved by:** sr-talbot, 2026-12-01, as drafted, in session ("Approve as drafted"); recorded by the coordinator. At approval the Needs a human items were settled as recommended: A-173 (3) is read as the recommended shape (a second Owner creates the second Store in the seeded Organization; the second Organization has its own Owner, Manager and Store); the seeded values are the table's; the second Owner holds no initials, PIN or assignment. The local-stack and merge-order items stay with their owners.
 **Pull request:** [#346](https://github.com/WaxyWaxman/WaxWorks/pull/346) (the order); the build [#347](https://github.com/WaxyWaxman/WaxWorks/pull/347)
 **Register rows:** none directly. This order seeds the **read-only** multi-Store and multi-Organization shapes that A-173 (3) assigns to the seed. The M1 rows that wait on *a fixture the seed lacks* ([register](../../qa/e2e-register.md) M1 view): E-01-T10, T11, T15–T17, T25; M-04-T8, T11, T12, T15, T18, T19, T24, T29, T32; O-01-T2, T10, T13, T16. A-173 (3) splits those rows. A row that only **reads** the shapes uses this seed. A row that **consumes** a principal or a Store's state makes a worker-scoped Organization through the product instead. Sorting the rows between the two is `/qa register`'s job, not this order's.
@@ -89,8 +89,8 @@ _Written by the developer. One row per Checklist row, in the same order._
 
 | # | Reviewer | Decision cited | `file:line` | Finding | Severity | Developer |
 |---|---|---|---|---|---|---|
-| 1 | qa-reviewer, architect, `/code-review` | A-173 (amends A-101) | `docs/build/conventions.md:65` | Still describes the seed as *one Organization, its Owner, one Store … one Manager and one Employee*; the seed now holds two Organizations, three Stores, three Owners, three Managers. Not the developer's file | should | — (the coordinator's) |
-| 2 | architect, qa-reviewer | A-173; §9 | `docs/architecture.md:601-607`; `:973` | §7's layout says the seed holds *one Organization, one Store …*, and already listed M2's tax types, cells, Sections, genres and gift-card entry, which `seed.sql:50-51` says are not seeded. A-173's §9 row names A-101 and A-170 but not §7 or conventions, so nothing routes the fix. §7 wants a rewrite to what the seed holds, and §9 the missing entries | should | — (`/architecture`'s) |
+| 1 | qa-reviewer, architect, `/code-review` | A-173 (amends A-101) | `docs/build/conventions.md:65` | Still describes the seed as *one Organization, its Owner, one Store … one Manager and one Employee*; the seed now holds two Organizations, three Stores, three Owners, three Managers. Not the developer's file | should | fixed by the coordinator in [#348](https://github.com/WaxyWaxman/WaxWorks/pull/348) (`bc3a9ca`) |
+| 2 | architect, qa-reviewer | A-173; §9 | `docs/architecture.md:601-607`; `:973` | §7's layout says the seed holds *one Organization, one Store …*, and already listed M2's tax types, cells, Sections, genres and gift-card entry, which `seed.sql:50-51` says are not seeded. A-173's §9 row names A-101 and A-170 but not §7 or conventions, so nothing routes the fix. §7 wants a rewrite to what the seed holds, and §9 the missing entries | should | fixed in [#348](https://github.com/WaxyWaxman/WaxWorks/pull/348) (`bc3a9ca`): §7 rewritten, M2's items marked unseeded; A-173's §9 row names §7 and conventions §2 |
 | 3 | qa-reviewer | A-119; M-04 d32; A-121 | `docs/build/orders/M1-seed-3.md` Checklist row 8 | Row 8 cites A-119 for *initials and PINs do not clash*; A-119 is about refusals being returned and recorded. The clash rules are M-04 d32 and A-121's `pin_clash`. A citation slip in the Checklist (the coordinator's), not in the code | observation | — (Checklist: a human's) |
 | 4 | architect, qa-reviewer | A-173 (3) | `supabase/tests/0060_seed.test.sql:477-493` | No pgTAP assertion that a seeded PIN fails at another Store or Organization, though the seed now has two tenants. qa-reviewer probed it live in a rolled-back transaction: `2345` and `3456` on a Seed Records session, and `1234` on an Annex session, each return `pin_refused`; a WaxWorks Dev `org_id` with Other Records' `store_id` raises `terminal_mismatch`. No Checklist row requires it. _Recommended, not yet ratified:_ a later order or `/qa register` adds it | observation | |
 | 5 | architect | A-109, A-165; M1-seed finding 21 | `supabase/seed.sql:249`, `:298` | Two more known PINs and four more invited people, each with a 24-hour enrolment window. Production stays protected by A-109 and A-165's unchanged refusal. It enlarges what a mistaken hosted seed would install during the gap M1-seed finding 21 leaves open (*window before the pepper*); `/architecture` should close that before M1's production push (`runbook.md:51`) | observation | |
@@ -102,7 +102,18 @@ _Written by the developer. One row per Checklist row, in the same order._
 
 ## Verdict
 
-_Not yet._
+**Accepted, 2026-12-01.** Merged as [#347](https://github.com/WaxyWaxman/WaxWorks/pull/347) (`489ce12`, by sr-talbot); findings 1-2's docs in [#348](https://github.com/WaxyWaxman/WaxWorks/pull/348) (`bc3a9ca`).
+
+| Gate | Read |
+|---|---|
+| Every Checklist row accounted for | `check_coverage.py --order`: *11/11 checklist rows accounted for; 0 error(s)* |
+| Blocking findings | none raised (findings 1-10) |
+| Should findings | 1 and 2 fixed in #348. They are docs that are not the developer's to edit |
+| Suites green in a reviewer's own run | qa-reviewer at `636a6c0`, private stack (finding 10): `supabase test db` *Files=30, Tests=1517* / *Result: PASS*; `test:auth` 68/68; `test:repo` 703/703. CI on #347 at merge: typecheck, lint, vitest, pgTAP, e2e (job 7), check all `SUCCESS` |
+| `check_docs.py` | *0 error(s), 0 warning(s)* |
+| Deferred rows | none, so no register row or open question to raise |
+
+The seeded shapes exist but no register row moves yet. Their principals are not signed in until QA's follow-up (A-170's setup, the templated id reads) lands.
 
 ### Needs a human
 
@@ -126,4 +137,11 @@ _Not yet._
   The PINs are distinct from the seeded Manager's `1234`, so a spec that types one cannot reach another principal's Store by accident. A seeded PIN is a known credential, which is acceptable only because production is never seeded (A-109).
 - **The second Owner's assignment.** As recommended, the second Owner creates the second Store but holds no assignment, initials or PIN, as the first Owner does today. If a read-only row needs an Owner **at the till** of the second Store, the Owner needs initials and a PIN (M-04 d35). That is a change to this row before approval, not a choice for the developer. Owner: the approver, with `/qa`. *Settled 2026-12-01 by sr-talbot: none, as recommended.*
 - **Local stacks.** A database seeded before this order keeps its old rows until `supabase db reset`, because the seed refuses an existing Organization (A-165). The shared stack `qa-agent-playwright-13fffc` belongs to its owner to reset; no agent resets it. Until it is reset, a spec using the new principals fails there. Owner: the shared stack's owner.
+- **Observations for later** (findings 3-9):
+  - Checklist row 8's A-119 citation should be M-04 d32 and A-121. Owner: either owner, if amended.
+  - No pgTAP test asserts a cross-tenant PIN refusal; it was proved live in review. Owner: `/qa register` or a later order.
+  - The M1-seed finding 21 gap (the window before the pepper on a mistaken hosted seed) is larger now. Close it before the production push. Owner: `/architecture`.
+  - M1-seed's *row 17's reach* item is answered (finding 6). Owner: the coordinator, to close in M1-seed.
+  - `seed.sql:1`'s header omits A-171 and A-173. Owner: whoever next touches the file.
+- **QA's follow-up** (finding 7): sign in the four new principals, read their ids by name, and sort the M1 rows between seeded and worker-scoped Organizations. Their invites lapse 24 hours after `db reset`. No spec moves Dev Owner's pick. Owner: `/qa`.
 - **Merge order with QA.** A-170's setup signs in only the principals it lists, so this order alone breaks no e2e run. QA's change (the new principals, their stored sign-ins, the templated id reads) follows after it merges. Owner: `/qa`.
