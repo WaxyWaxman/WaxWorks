@@ -21,16 +21,22 @@ import { randomBytes } from "node:crypto";
 import { expect, test as setup, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { adminCreateUser, authUserLink, generateInvite } from "./auth-admin";
 import { withAuthenticator } from "./passkey";
-import { PRINCIPALS, readSaved, storageStatePath, writeSaved, type Principal, type Saved } from "./principals";
-import { guard, openSysadminWindow, ORIGIN, read, sessionCookieName, SYSADMIN_AUTH_USER_ID, type GuardedStack } from "./stack";
+import { KIND, PRINCIPALS, readSaved, storageStatePath, writeSaved, type Kind, type Principal, type Saved } from "./principals";
+import { guard, openSysadminWindow, ORIGIN, read, seededIds, sessionCookieName, SYSADMIN_AUTH_USER_ID, type GuardedStack } from "./stack";
 
-/** The seeded addresses (seed.sql). */
+/** The seeded addresses (seed.sql; A-173's from M1-seed-3). */
 const EMAIL = {
   store: "store@seed.waxworks.test",
   owner: "owner@seed.waxworks.test",
   manager: "manager@seed.waxworks.test",
   /** The seed's fabricated row has no address (A-110); the setup gives its Auth user one under `.test`. */
   sysadmin: "sysadmin@seed.waxworks.test",
+  store2: "store2@seed.waxworks.test",
+  owner2: "owner2@seed.waxworks.test",
+  manager2: "manager2@seed.waxworks.test",
+  otherStore: "store@other.waxworks.test",
+  otherOwner: "owner@other.waxworks.test",
+  otherManager: "manager@other.waxworks.test",
 } as const satisfies Record<Principal, string>;
 
 /** The probe's address: no Auth user holds it, so its sign-in is refused and changes nothing. */
@@ -41,6 +47,12 @@ const LABEL: Record<Principal, string> = {
   owner: "Owner",
   manager: "Manager",
   sysadmin: "System Administrator",
+  store2: "Seed Records Annex store account",
+  owner2: "second Owner (Dev Owner Two)",
+  manager2: "second Manager (Dev Manager Two)",
+  otherStore: "second Organization's store account",
+  otherOwner: "second Organization's Owner",
+  otherManager: "second Organization's Manager",
 };
 
 /** A seeded principal as the stack holds it. For the System Administrator, `auth_user_id` is the Auth user with the fabricated id, if one exists. */
@@ -54,16 +66,29 @@ interface Row {
 
 type Step = { principal: Principal; row: Row; action: "enrol" } | { principal: Principal; row: Row; action: "reuse"; saved: Saved };
 
+/** The seeded addresses of one kind, as SQL literals. Every address is a constant above, never input. */
+const sqlList = (kind: Exclude<Kind, "sysadmin">) =>
+  PRINCIPALS.filter((p) => KIND[p] === kind).map((p) => `'${EMAIL[p]}'`).join(", ");
+
+/** A seeded row as read: its kind in `principal`, and the address that tells principals of one kind apart. */
+type ReadRow = Omit<Row, "principal"> & { principal: Kind; email: string | null };
+
 function seededRows(stack: GuardedStack): Map<Principal, Row> {
-  const rows = read<Row>(stack, `select 'store' as principal, s.id::text as row_id, s.auth_user_id::text as auth_user_id, null::boolean as window_open
-  from public.stores s where s.store_account_email = '${EMAIL.store}'
+  const rows = read<ReadRow>(stack, `select 'store' as principal, s.store_account_email as email, s.id::text as row_id, s.auth_user_id::text as auth_user_id, null::boolean as window_open
+  from public.stores s where s.store_account_email in (${sqlList("store")})
 union all
-select u.role, u.id::text, u.auth_user_id::text, coalesce(u.enrolment_open_until > now(), false)
-  from public.users u where (u.role, u.email) in (('owner', '${EMAIL.owner}'), ('manager', '${EMAIL.manager}'))
+select u.role, u.email, u.id::text, u.auth_user_id::text, coalesce(u.enrolment_open_until > now(), false)
+  from public.users u where (u.role = 'owner' and u.email in (${sqlList("owner")})) or (u.role = 'manager' and u.email in (${sqlList("manager")}))
 union all
-select 'sysadmin', a.auth_user_id::text, (select x.id::text from auth.users x where x.id = a.auth_user_id), null
+select 'sysadmin', null, a.auth_user_id::text, (select x.id::text from auth.users x where x.id = a.auth_user_id), null
   from public.system_administrators a where a.auth_user_id = '${SYSADMIN_AUTH_USER_ID}' and a.active`);
-  return new Map(rows.map((r) => [r.principal, r]));
+  // Back from (kind, address) to the principal: an address names one principal of its kind.
+  const out = new Map<Principal, Row>();
+  for (const r of rows) {
+    const p = PRINCIPALS.find((x) => KIND[x] === r.principal && (r.principal === "sysadmin" || EMAIL[x] === r.email));
+    if (p) out.set(p, { principal: p, row_id: r.row_id, auth_user_id: r.auth_user_id, window_open: r.window_open });
+  }
+  return out;
 }
 
 /** Step 2: decide every principal before touching any, or refuse. */
@@ -138,14 +163,14 @@ async function sessionClaims(ctx: BrowserContext, stack: GuardedStack): Promise<
 /** The claims each principal's session must carry (A-87's hook; A-117 `passkey` in amr for a personal session). */
 async function expectSignedIn(ctx: BrowserContext, stack: GuardedStack, step: Step): Promise<void> {
   const c = await sessionClaims(ctx, stack);
-  const want: Record<Principal, Record<string, unknown>> = {
+  const want: Record<Kind, Record<string, unknown>> = {
     store: { principal: "store", store_id: step.row.row_id },
     owner: { principal: "person", user_id: step.row.row_id },
     manager: { principal: "person", user_id: step.row.row_id },
     sysadmin: { principal: "sysadmin", sub: SYSADMIN_AUTH_USER_ID },
   };
-  expect(c, `${step.principal}'s session claims`).toMatchObject(want[step.principal]);
-  if (step.principal !== "store") {
+  expect(c, `${step.principal}'s session claims`).toMatchObject(want[KIND[step.principal]]);
+  if (KIND[step.principal] !== "store") {
     expect((c.amr as { method: string }[] | undefined)?.map((m) => m.method), "A-117: a personal session is a passkey's").toContain("passkey");
   }
 }
@@ -248,17 +273,17 @@ async function passkeySignIn(browser: Browser, stack: GuardedStack, step: Step, 
 
 async function enrol(browser: Browser, stack: GuardedStack, step: Step): Promise<void> {
   const p = step.principal;
-  if (p === "store") {
+  if (KIND[p] === "store") {
     // A-170 (1): the Auth half of store_create (A-169 (2)) with a password generated for this run.
     const password = randomBytes(24).toString("base64url");
-    const authUserId = await adminCreateUser(stack, { email: EMAIL.store, password, emailConfirm: true });
+    const authUserId = await adminCreateUser(stack, { email: EMAIL[p], password, emailConfirm: true });
     await authUserLink(stack, "store", step.row.row_id, authUserId);
-    const saved = { kind: "store", email: EMAIL.store, authUserId, password } as const;
+    const saved = { kind: "store", email: EMAIL[p], authUserId, password } as const;
     writeSaved(p, saved);
     await storeSignIn(browser, stack, step, saved);
     return;
   }
-  if (p === "sysadmin") {
+  if (KIND[p] === "sysadmin") {
     // A-170 (3): the Auth user with the fabricated id, then an invite to it.
     await adminCreateUser(stack, { id: SYSADMIN_AUTH_USER_ID, email: EMAIL.sysadmin });
     const invite = await generateInvite(stack, EMAIL.sysadmin);
@@ -299,3 +324,13 @@ for (const p of PRINCIPALS) {
     else await passkeySignIn(browser, stack, step, step.saved);
   });
 }
+
+// A-173 (1), (3): the templated read specs use for the seeded ids, run once here so
+// a stack seeded before M1-seed-3 is named before any spec depends on it.
+setup("A-173 — the seeded Organizations and Stores are found by name", () => {
+  const ids = seededIds(stack);
+  expect(ids.stores.seed.orgId, "Seed Records is WaxWorks Dev's").toBe(ids.organizations.dev);
+  expect(ids.stores.annex.orgId, "Seed Records Annex is WaxWorks Dev's").toBe(ids.organizations.dev);
+  expect(ids.stores.other.orgId, "Other Records is WaxWorks Other's").toBe(ids.organizations.other);
+  expect(new Set(Object.values(ids.stores).map((s) => s.id)).size, "three distinct Stores").toBe(3);
+});

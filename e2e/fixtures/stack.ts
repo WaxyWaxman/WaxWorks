@@ -176,6 +176,53 @@ export function read<T = Record<string, unknown>>(_guarded: GuardedStack, statem
   return query<T>(statement, "read");
 }
 
+/** The seeded Organizations and Stores by name (seed.sql; M1-seed-3 for A-173 (3)'s second Organization and Store). */
+export const SEEDED_ORGANIZATIONS = { dev: "WaxWorks Dev", other: "WaxWorks Other" } as const;
+export const SEEDED_STORES = { seed: "Seed Records", annex: "Seed Records Annex", other: "Other Records" } as const;
+
+export interface SeededIds {
+  organizations: Record<keyof typeof SEEDED_ORGANIZATIONS, string>;
+  stores: Record<keyof typeof SEEDED_STORES, { id: string; storeNumber: number; orgId: string }>;
+}
+
+/**
+ * A-173 (1), (3): the seeded Organizations' and Stores' ids, by name, through
+ * A-170's read channel. Templated: a spec passes no SQL, only takes the result.
+ * The seed's Organizations are the ones whose creation entry names the
+ * fabricated System Administrator (0060_seed.test.sql's rule), so a worker-scoped
+ * Organization with a colliding name is never picked. Throws unless every one is
+ * found exactly once.
+ */
+export function seededIds(stack: GuardedStack): SeededIds {
+  const orgNames = Object.values(SEEDED_ORGANIZATIONS).map((n) => `'${n}'`).join(", ");
+  const storeNames = Object.values(SEEDED_STORES).map((n) => `'${n}'`).join(", ");
+  const rows = read<{ kind: "org" | "store"; name: string; id: string; store_number: number | null; org_id: string }>(
+    stack,
+    `with seeded as (
+  select o.id, o.name from public.organizations o
+   where o.name in (${orgNames})
+     and o.log -> 0 ->> 'action' = 'organization_created'
+     and (o.log -> 0 ->> 'actor_user_id')::uuid = '${SYSADMIN_AUTH_USER_ID}'
+)
+select 'org' as kind, s.name, s.id::text as id, null::int as store_number, s.id::text as org_id from seeded s
+union all
+select 'store', t.trading_name, t.id::text, t.store_number, t.org_id::text
+  from public.stores t join seeded s on s.id = t.org_id
+ where t.trading_name in (${storeNames})`,
+  );
+  const one = <T>(kind: "org" | "store", name: string, pick: (r: (typeof rows)[number]) => T): T => {
+    const hit = rows.filter((r) => r.kind === kind && r.name === name);
+    if (hit.length !== 1) throw new Error(`e2e: the seeded ${kind === "org" ? "Organization" : "Store"} "${name}" was found ${hit.length} times; is this stack seeded from supabase/seed.sql (M1-seed-3)?`);
+    return pick(hit[0]!);
+  };
+  const map = <K extends string, T>(names: Record<K, string>, f: (n: string) => T) =>
+    Object.fromEntries(Object.entries<string>(names).map(([k, n]) => [k, f(n)])) as Record<K, T>;
+  return {
+    organizations: map(SEEDED_ORGANIZATIONS, (n) => one("org", n, (r) => r.id)),
+    stores: map(SEEDED_STORES, (n) => one("store", n, (r) => ({ id: r.id, storeNumber: Number(r.store_number), orgId: r.org_id }))),
+  };
+}
+
 /** The hand-set window's length (A-143: one hour, opened while the person is present). */
 const SYSADMIN_WINDOW = "1 hour";
 
