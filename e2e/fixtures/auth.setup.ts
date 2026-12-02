@@ -22,7 +22,8 @@ import { expect, test as setup, type Browser, type BrowserContext, type Page } f
 import { adminCreateUser, authUserLink, generateInvite } from "./auth-admin";
 import { withAuthenticator } from "./passkey";
 import { KIND, PRINCIPALS, readSaved, storageStatePath, writeSaved, type Kind, type Principal, type Saved } from "./principals";
-import { guard, openSysadminWindow, ORIGIN, read, seededIds, sessionCookieName, SYSADMIN_AUTH_USER_ID, type GuardedStack } from "./stack";
+import { guard, openSysadminWindow, ORIGIN, read, seededIds, SYSADMIN_AUTH_USER_ID, type GuardedStack } from "./stack";
+import { sessionToken, tokenClaims } from "./records";
 
 /** The seeded addresses (seed.sql; A-173's from M1-seed-3). */
 const EMAIL = {
@@ -134,30 +135,9 @@ function plan(stack: GuardedStack): Step[] {
   return steps;
 }
 
-/**
- * The session's JWT claims, from the @supabase/ssr cookie the product set
- * (chunked, base64url-encoded). #335 review C3: the cookie must carry the name
- * Supabase gives the guarded stack's URL; any other means the server on :3000
- * talks to another Supabase. (Two loopback stacks share a name, so the probe
- * in beforeAll is what tells their ports apart.)
- */
+/** The session's JWT claims (records.ts reads the cookie; #335 review C3's name check is there). */
 async function sessionClaims(ctx: BrowserContext, stack: GuardedStack): Promise<Record<string, unknown>> {
-  const name = sessionCookieName(stack.url);
-  const chunk = (n: string) => Number(/\.(\d+)$/.exec(n)?.[1] ?? -1);
-  const cookies = await ctx.cookies(ORIGIN);
-  const parts = cookies.filter((c) => c.name === name || new RegExp(`^${name}\\.\\d+$`).test(c.name)).sort((a, b) => chunk(a.name) - chunk(b.name));
-  if (!parts.length) {
-    const others = cookies.filter((c) => /^sb-.+-auth-token/.test(c.name)).map((c) => c.name);
-    throw new Error(
-      others.length
-        ? `the product set ${others.join(", ")}, not ${name}: the server on ${ORIGIN} is using another Supabase than the guarded stack (${stack.url})`
-        : `no Supabase session cookie (${name}) was set on ${ORIGIN}`,
-    );
-  }
-  const raw = decodeURIComponent(parts.map((c) => c.value).join(""));
-  const json = raw.startsWith("base64-") ? Buffer.from(raw.slice("base64-".length), "base64url").toString("utf8") : raw;
-  const token = (JSON.parse(json) as { access_token?: string }).access_token ?? "";
-  return JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as Record<string, unknown>;
+  return tokenClaims(await sessionToken(ctx, stack));
 }
 
 /** The claims each principal's session must carry (A-87's hook; A-117 `passkey` in amr for a personal session). */

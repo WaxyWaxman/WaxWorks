@@ -147,11 +147,24 @@ describe("A-171 — e2e/ makes one table write, A-171's, and reaches the databas
     expect([...mail.matchAll(/fetch\(/g)]).toHaveLength(1);
     expect(mail).toMatch(/fetch\(`\$\{base\}\$\{path\}`, \{ method: "GET" \}\)/);
     const fetchers = sources.filter((f) => /\bfetch\(/.test(code(f)));
-    expect(fetchers.sort()).toEqual(["e2e/fixtures/auth-admin.ts", "e2e/fixtures/mail.ts"]);
+    expect(fetchers.sort()).toEqual(["e2e/fixtures/auth-admin.ts", "e2e/fixtures/mail.ts", "e2e/fixtures/records.ts"]);
   });
 
-  it("PostgREST is reached only by auth-admin.ts, and only for rpc/auth_user_link", () => {
+  it("PostgREST is reached by auth-admin.ts for rpc/auth_user_link, and by records.ts's reads (A-173 (1))", () => {
     const rest = sources.flatMap((f) => [...code(f).matchAll(/\/rest\/v1\/[\w/]*/g)].map((m) => `${f}: ${m[0]}`));
-    expect(rest).toEqual(["e2e/fixtures/auth-admin.ts: /rest/v1/rpc/auth_user_link"]);
+    expect(rest.sort()).toEqual(["e2e/fixtures/auth-admin.ts: /rest/v1/rpc/auth_user_link", "e2e/fixtures/records.ts: /rest/v1/"]);
+  });
+
+  // A-173 (1): a record is read as the acting principal — GET only, the session's
+  // own token and the publishable key, over a fixed list of tables. Never the
+  // secret key, never an rpc, never a write.
+  it("records.ts GETs a listed table with the session's token and the publishable key, and nothing else", () => {
+    const rec = code("e2e/fixtures/records.ts");
+    expect([...rec.matchAll(/fetch\(/g)]).toHaveLength(1);
+    expect(rec).toMatch(/fetch\(`\$\{stack\.url\}\/rest\/v1\/\$\{table\}\?\$\{query\}`, \{\s*method: "GET",/);
+    expect(rec).not.toMatch(/method:\s*["'](DELETE|POST|PUT|PATCH)["']/i);
+    expect(rec).not.toMatch(/secretKey|rpc\//);
+    expect(rec).toMatch(/apikey: stack\.publishableKey, authorization: `Bearer \$\{token\}`/);
+    expect(rec).toMatch(/if \(!\(RECORD_TABLES as readonly string\[\]\)\.includes\(table\)\) throw/);
   });
 });
