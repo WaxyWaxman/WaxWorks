@@ -17,12 +17,13 @@ export const SEEDED = {
 /**
  * A fresh browser is a new terminal (E-01 d2): the saved store session carries
  * no terminal, so the first screen names one. The till name carries the run's
- * tag; the initials are the seeded Employee's, who is assigned to the Store.
+ * tag; the initials are the seeded Employee's, who is assigned to the seeded
+ * Store, unless the caller names someone assigned to another Store.
  */
-export async function nameTerminal(page: Page, tag: string): Promise<void> {
+export async function nameTerminal(page: Page, tag: string, initials: string = SEEDED.employee.initials): Promise<void> {
   await expect(page.getByRole("heading", { name: "Name this terminal" }), "E-01 d2 — a new browser names its terminal").toBeVisible({ timeout: 60_000 });
   await page.getByLabel("Till name").fill(`e2e till ${tag}`);
-  await page.getByLabel("Your initials").fill(SEEDED.employee.initials);
+  await page.getByLabel("Your initials").fill(initials);
   await page.getByRole("button", { name: "Name this terminal" }).click();
   await expect(page.getByRole("heading", { name: "Name this terminal" })).toHaveCount(0);
 }
